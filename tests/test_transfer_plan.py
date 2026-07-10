@@ -63,6 +63,14 @@ def test_config_embedded_refused(tmp_path):
         build_plan(hook, Container.repo(tmp_path / "b"))
 
 
+def test_move_plan_warns_source_removed(tmp_path):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    (dest_repo / ".git").mkdir(parents=True)
+    plan = build_plan(src, Container.repo(dest_repo), move=True)
+    assert any("will be removed" in w for w in plan.warnings)
+
+
 def test_kiro_dialects_do_not_cross(tmp_path):
     ide_agent_file = tmp_path / "a" / ".kiro" / "agents" / "deploy.md"
     ide_agent_file.parent.mkdir(parents=True)

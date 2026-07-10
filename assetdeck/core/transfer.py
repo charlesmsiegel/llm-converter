@@ -72,6 +72,9 @@ def build_plan(source: AssetInstance, dest_container: Container,
     if dest_container.is_global or not (dest_container.repo_path / ".git").exists():
         plan.warnings.append("destination is not under version control — "
                              "no undo beyond assetdeck's own rollback")
+    if move:
+        plan.warnings.append(
+            f"move: source {source.path} will be removed after copy")
     plan.dest_identity = identity_for(
         container_key(dest_container), frameworks_key(source.frameworks),
         source.kind.value, source.name)
