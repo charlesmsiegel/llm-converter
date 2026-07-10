@@ -235,6 +235,11 @@ Functional skeleton first; a dedicated visual-design pass (frontend-design /
 "Claude Design") is an explicit later step and expected to change the look, not
 the structure.
 
+**Implementation status (Plan 6):** transfer view, inventory/status view, and
+detail drawer are implemented as a functional skeleton (`assetdeck serve`) —
+plan-confirm dialogs, warnings, and LOSSY notes are wired end-to-end; the
+visual-design pass described above remains deferred.
+
 **Transfer view (primary):**
 
 - Left rail: location picker — globals and discovered repos, badged with the

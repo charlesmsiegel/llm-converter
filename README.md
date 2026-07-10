@@ -21,9 +21,23 @@ in one place and lets you move things around:
 
 ## Status
 
-**Design phase.** The approved design lives at
+**Working.** The design lives at
 [`docs/superpowers/specs/2026-07-09-assetdeck-design.md`](docs/superpowers/specs/2026-07-09-assetdeck-design.md).
-No code yet.
+
+Install:
+
+```
+pip install -e .
+```
+
+CLI verbs: `assetdeck ls`, `roots`, `cp`, `status`, `adopt`, `translate` — see
+`assetdeck <verb> --help` for options.
+
+Web GUI: `assetdeck serve` starts a localhost-only server and opens the
+transfer/inventory GUI in your browser (`--port` to override, `--no-browser`
+to skip opening a tab). The GUI is a functional skeleton — plan-confirm
+dialogs, warnings, and LOSSY notes are wired end-to-end; a dedicated
+visual-design pass is deferred.
 
 ## Planned shape
 

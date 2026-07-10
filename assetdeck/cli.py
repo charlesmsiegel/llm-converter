@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import argparse
 import sys
+import threading
+import time
+import webbrowser
 from pathlib import Path
 
 from assetdeck.core.ir import TranslationError
@@ -17,9 +20,10 @@ from assetdeck.core.transfer import (
 from assetdeck.core.provenance import ProvenanceStore, instance_identity
 from assetdeck.core.status import compute_status, reconcile, Badge
 from assetdeck.core.translate import from_ir, to_ir
+from assetdeck.web.api import create_app
 
 
-def main(argv: list[str] | None = None) -> int:
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="assetdeck")
     parser.add_argument("--home", type=Path, default=None,
                         help="override home directory (default: your user home)")
@@ -60,6 +64,17 @@ def main(argv: list[str] | None = None) -> int:
     adopt_p.add_argument("--at", required=True)
     adopt_p.add_argument("--framework", choices=[f.value for f in Framework], default=None)
 
+    serve_p = sub.add_parser("serve", help="run the local web GUI")
+    serve_p.add_argument("--port", type=int, default=None,
+                         help="override the configured port")
+    serve_p.add_argument("--no-browser", action="store_true",
+                         help="don't open a browser tab on startup")
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_parser()
     args = parser.parse_args(argv)
     try:
         if args.command == "roots":
@@ -74,6 +89,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_status(args)
         elif args.command == "adopt":
             return _cmd_adopt(args)
+        elif args.command == "serve":
+            return _cmd_serve(args)
     except SettingsError as e:
         print(f"error: bad assetdeck config — {e}", file=sys.stderr)
         return 1
@@ -259,6 +276,30 @@ def _cmd_ls(args: argparse.Namespace) -> int:
               f"\t{inst.name}\t{inst.content_hash[:8]}")
     for notice in result.notices:
         print(f"notice: {notice}", file=sys.stderr)
+    return 0
+
+
+def _build_server_config(args: argparse.Namespace):
+    """Pure wiring, no uvicorn.run — the seam _cmd_serve calls through, so
+    tests can assert what serve *would* launch without binding a port."""
+    settings = load_settings(home=args.home)
+    app = create_app(args.home)
+    host = "127.0.0.1"
+    port = args.port if args.port is not None else settings.port
+    open_browser = not args.no_browser
+    return app, host, port, open_browser
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    app, host, port, open_browser = _build_server_config(args)
+    if open_browser:
+        def _open():
+            time.sleep(1.0)
+            webbrowser.open(f"http://{host}:{port}/")
+        threading.Thread(target=_open, daemon=True).start()
+    uvicorn.run(app, host=host, port=port)
     return 0
 
 
