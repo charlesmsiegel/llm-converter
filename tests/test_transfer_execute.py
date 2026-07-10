@@ -1,3 +1,5 @@
+import sqlite3
+
 from assetdeck.core.hashing import hash_dir
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 from assetdeck.core.provenance import ProvenanceStore
@@ -160,6 +162,25 @@ def test_double_fault_returns_result_not_exception(tmp_path, monkeypatch):
     assert not result.ok
     assert "disk full" in result.error
     assert "ROLLBACK INCOMPLETE" in result.error
+
+
+def test_provenance_failure_does_not_fail_transfer(tmp_path, monkeypatch):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    (dest_repo / ".git").mkdir(parents=True)
+    store = ProvenanceStore(home=tmp_path / "home")
+    plan = build_plan(src, Container.repo(dest_repo))
+
+    def explode(self, *a, **kw):
+        raise sqlite3.OperationalError("locked")
+
+    monkeypatch.setattr(ProvenanceStore, "record_operation", explode)
+    result = execute_plan(plan, store=store)
+    assert result.ok
+    dest = dest_repo / ".claude" / "skills" / "my-skill"
+    assert (dest / "SKILL.md").is_file()
+    assert any("provenance not recorded" in line for line in result.performed)
+    store.close()
 
 
 def test_backup_cleanup_failure_never_masks_result(tmp_path, monkeypatch):

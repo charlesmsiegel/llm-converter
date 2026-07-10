@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import sqlite3
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -172,12 +173,16 @@ def execute_plan(plan: TransferPlan, store: ProvenanceStore | None = None,
             pass  # leftover temp backup dir is harmless; never mask the real result
 
     if store is not None:
-        action0 = plan.actions[0]
-        content = (hash_dir(action0.dest_path) if action0.is_dir
-                   else hash_file(action0.dest_path))
-        store.record_operation(
-            "move" if plan.move else "copy",
-            instance_identity(plan.source), plan.dest_identity, content,
-            plan.warnings)
-        store.record_deployment(plan.dest_identity, content)
+        try:
+            action0 = plan.actions[0]
+            content = (hash_dir(action0.dest_path) if action0.is_dir
+                       else hash_file(action0.dest_path))
+            store.record_operation(
+                "move" if plan.move else "copy",
+                instance_identity(plan.source), plan.dest_identity, content,
+                plan.warnings)
+            store.record_deployment(plan.dest_identity, content)
+        except (OSError, sqlite3.Error) as e:
+            result.performed.append(
+                f"warning: transfer succeeded but provenance not recorded ({e})")
     return result
