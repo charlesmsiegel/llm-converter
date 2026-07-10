@@ -56,3 +56,45 @@ def test_same_content_hashes_identically_across_repos(tmp_path):
     result = scan([root], home=tmp_path / "home")
     hashes = {i.content_hash for i in result.instances if i.name == "same-skill"}
     assert len(hashes) == 1
+
+
+def test_unreadable_root_is_a_notice_not_a_crash(tmp_path, monkeypatch):
+    good = tmp_path / "good"
+    bad = tmp_path / "bad"
+    make_repo_with_skill(good, "repo-a", "skill-a")
+    bad.mkdir()
+
+    import pathlib
+
+    real_iterdir = pathlib.Path.iterdir
+
+    def deny(self):
+        if self == bad:
+            raise PermissionError(13, "denied", str(self))
+        return real_iterdir(self)
+
+    monkeypatch.setattr(pathlib.Path, "iterdir", deny)
+    result = scan([bad, good], home=tmp_path / "home")
+    assert any("bad" in n and "unreadable" in n for n in result.notices)
+    assert {i.name for i in result.instances} == {"skill-a"}
+
+
+def test_unstatable_child_is_a_notice_not_a_crash(tmp_path, monkeypatch):
+    root = tmp_path / "github"
+    make_repo_with_skill(root, "repo-a", "skill-a")
+    cursed = root / "cursed"
+    cursed.mkdir()
+
+    from assetdeck.core import scanner
+
+    real_is_repo = scanner._is_repo
+
+    def deny(path):
+        if path == cursed:
+            raise PermissionError(13, "denied", str(path))
+        return real_is_repo(path)
+
+    monkeypatch.setattr(scanner, "_is_repo", deny)
+    result = scan([root], home=tmp_path / "home")
+    assert any("cursed" in n for n in result.notices)
+    assert {i.name for i in result.instances} == {"skill-a"}

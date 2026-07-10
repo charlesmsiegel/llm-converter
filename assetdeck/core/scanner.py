@@ -29,9 +29,20 @@ def scan(roots: list[Path], home: Path | None = None) -> ScanResult:
         if not root.is_dir():
             result.notices.append(f"{root}: scan root does not exist — skipped")
             continue
-        for child in sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.name):
-            if _is_repo(child):
-                containers.append(Container.repo(child))
+        try:
+            children = sorted(
+                (p for p in root.iterdir() if p.is_dir()),
+                key=lambda p: p.name,
+            )
+        except OSError as e:
+            result.notices.append(f"{root}: unreadable ({e}) — skipped")
+            continue
+        for child in children:
+            try:
+                if _is_repo(child):
+                    containers.append(Container.repo(child))
+            except OSError as e:
+                result.notices.append(f"{child}: unreadable ({e}) — skipped")
     for adapter_cls in ADAPTERS:
         adapter = adapter_cls(home=home)
         for container in containers:
