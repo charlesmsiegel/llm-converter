@@ -60,3 +60,16 @@ def test_malformed_mcp_json_is_a_notice(tmp_path):
 def test_empty_repo_is_silent(tmp_path):
     result = KiroSharedAdapter().discover(Container.repo(tmp_path))
     assert result.instances == [] and result.notices == []
+
+
+def test_bad_sibling_skill_does_not_sink_good_skill(tmp_path):
+    skills = tmp_path / ".kiro" / "skills"
+    bad = skills / "aa-bad"
+    bad.mkdir(parents=True)
+    good = skills / "zz-good"
+    good.mkdir(parents=True)
+    (good / "SKILL.md").write_text("---\nname: zz-good\ndescription: d\n---\nX.\n")
+    result = KiroSharedAdapter().discover(Container.repo(tmp_path))
+    (skill,) = [i for i in result.instances if i.kind is AssetKind.SKILL]
+    assert skill.name == "zz-good"
+    assert any("aa-bad" in n for n in result.notices)

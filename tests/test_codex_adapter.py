@@ -39,6 +39,17 @@ def test_global_skills_agents_dir_wins_over_legacy(tmp_path):
     assert any("dup-skill" in n and "legacy" in n.lower() for n in result.notices)
 
 
+def test_bad_sibling_skill_does_not_sink_good_skill(tmp_path):
+    skills_dir = tmp_path / ".agents" / "skills"
+    bad = skills_dir / "aa-bad"
+    bad.mkdir(parents=True)
+    make_skill(skills_dir, "zz-good")
+    result = CodexAdapter().discover(Container.repo(tmp_path))
+    (skill,) = [i for i in result.instances if i.kind is AssetKind.SKILL]
+    assert skill.name == "zz-good"
+    assert any("aa-bad" in n for n in result.notices)
+
+
 def test_global_prompts_and_context(tmp_path):
     home = tmp_path / "home"
     prompts = home / ".codex" / "prompts"

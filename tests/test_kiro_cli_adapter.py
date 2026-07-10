@@ -42,6 +42,18 @@ def test_malformed_agent_json_is_a_notice(tmp_path):
     assert any("bad.json" in n for n in result.notices)
 
 
+def test_bad_sibling_agent_does_not_sink_good_agent(tmp_path):
+    agents = tmp_path / ".kiro" / "agents"
+    agents.mkdir(parents=True)
+    (agents / "aa-bad.json").write_text("{broken")
+    (agents / "zz-good.json").write_text(json.dumps(
+        {"name": "zz-good", "description": "good", "prompt": "You are good."}))
+    result = KiroCliAdapter().discover(Container.repo(tmp_path))
+    (agent,) = [i for i in result.instances if i.kind is AssetKind.AGENT]
+    assert agent.name == "zz-good"
+    assert any("aa-bad" in n for n in result.notices)
+
+
 def test_global_scope(tmp_path):
     home = tmp_path / "home"
     prompts = home / ".kiro" / "prompts"
