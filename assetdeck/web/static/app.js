@@ -42,29 +42,33 @@ async function fetchJSON(url, options) {
 let bootstrapped = false;
 
 async function loadAll() {
-  const [stateResp, invResp] = await Promise.all([
-    fetchJSON("/api/state"),
-    fetchJSON("/api/inventory"),
-  ]);
-  state.locations = stateResp.body.locations;
-  state.roots = stateResp.body.roots;
-  state.instances = invResp.body.instances;
-  state.notices = invResp.body.notices;
+  try {
+    const [stateResp, invResp] = await Promise.all([
+      fetchJSON("/api/state"),
+      fetchJSON("/api/inventory"),
+    ]);
+    state.locations = stateResp.body.locations;
+    state.roots = stateResp.body.roots;
+    state.instances = invResp.body.instances;
+    state.notices = invResp.body.notices;
 
-  populateLocationSelect(el("pane-a-location"));
-  populateLocationSelect(el("pane-b-location"));
-  // Only default pane B to a distinct location on first load — on later
-  // refreshes (e.g. after a successful execute) keep whatever the user
-  // already had selected, which populateLocationSelect just restored.
-  if (!bootstrapped && el("pane-b-location").options.length > 1) {
-    el("pane-b-location").selectedIndex = 1;
+    populateLocationSelect(el("pane-a-location"));
+    populateLocationSelect(el("pane-b-location"));
+    // Only default pane B to a distinct location on first load — on later
+    // refreshes (e.g. after a successful execute) keep whatever the user
+    // already had selected, which populateLocationSelect just restored.
+    if (!bootstrapped && el("pane-b-location").options.length > 1) {
+      el("pane-b-location").selectedIndex = 1;
+    }
+    bootstrapped = true;
+
+    renderNotices();
+    renderTree("a");
+    renderTree("b");
+    updateActionState();
+  } catch (e) {
+    showToast(`Failed to load: ${e && e.message ? e.message : e}`, "error");
   }
-  bootstrapped = true;
-
-  renderNotices();
-  renderTree("a");
-  renderTree("b");
-  updateActionState();
 }
 
 function populateLocationSelect(selectEl) {
@@ -514,7 +518,14 @@ function renderDrawerChips(group, activeContainer) {
 }
 
 async function loadAssetDetail(group, container) {
+  const inst = group.instances.find((i) => i.container === container);
   const params = new URLSearchParams({ container, kind: group.kind, name: group.name });
+  // Disambiguate same container/kind/name pairs that exist under different
+  // frameworks (e.g. a shared kiro file tagged both kiro-ide and kiro-cli) —
+  // without this, /api/asset can match >1 instance and 404.
+  if (inst && inst.frameworks && inst.frameworks.length) {
+    params.set("framework", inst.frameworks[0]);
+  }
   const resp = await fetchJSON(`/api/asset?${params.toString()}`);
   if (!resp.ok) {
     showToast(
@@ -576,16 +587,21 @@ function renderDrawerHistory(history) {
   empty.hidden = true;
   for (const row of history) {
     const tr = document.createElement("tr");
+    const warningsText = (row.warnings || []).join(", ");
     const cells = [
       row.ts, row.action, row.source, row.destination,
       row.content_hash ? row.content_hash.slice(0, 8) : "",
-      (row.warnings || []).join(", "),
+      warningsText,
     ];
-    for (const value of cells) {
+    cells.forEach((value, i) => {
       const td = document.createElement("td");
       td.textContent = value;
+      // Same LOSSY-highlight pattern as the plan dialog and export preview.
+      if (i === cells.length - 1 && warningsText.includes("LOSSY")) {
+        td.classList.add("lossy");
+      }
       tr.appendChild(td);
-    }
+    });
     body.appendChild(tr);
   }
 }
@@ -642,7 +658,13 @@ function renderDrawerExport(preview) {
 }
 
 async function adoptInstance(group, inst) {
-  const body = { container: inst.container, kind: group.kind, name: group.name };
+  // Same framework-disambiguation as loadAssetDetail (see comment there) —
+  // /api/adopt does its own container/kind/name lookup and can 404 the
+  // same way without it.
+  const body = {
+    container: inst.container, kind: group.kind, name: group.name,
+    framework: (inst.frameworks && inst.frameworks[0]) || null,
+  };
   const resp = await fetchJSON("/api/adopt", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

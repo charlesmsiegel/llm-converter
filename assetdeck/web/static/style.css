@@ -200,6 +200,11 @@ dialog h2 {
   font-weight: 600;
 }
 
+#detail-drawer-history td.lossy {
+  color: var(--lossy);
+  font-weight: 600;
+}
+
 .toast {
   position: fixed;
   bottom: 1rem;

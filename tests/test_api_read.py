@@ -113,9 +113,11 @@ def test_status_shapes(client):
     assert g["kind"] == "skill"
     assert g["in_sync"] is True
     (inst,) = g["instances"]
-    assert inst.keys() == {"container", "label", "badge", "deployed_at", "hash"}
+    assert inst.keys() == {
+        "container", "label", "badge", "deployed_at", "hash", "frameworks"}
     assert inst["badge"] == "untracked"
     assert inst["deployed_at"] is None
+    assert inst["frameworks"] == ["claude"]
 
 
 def test_asset_detail_skill_with_export_preview(client, polyglot):

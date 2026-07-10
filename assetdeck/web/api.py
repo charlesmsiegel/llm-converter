@@ -386,6 +386,7 @@ def _serialize_group(group: AssetGroup) -> dict:
                 "badge": s.badge.value,
                 "deployed_at": s.deployed_at,
                 "hash": s.instance.content_hash,
+                "frameworks": sorted(f.value for f in s.instance.frameworks),
             }
             for s in group.statuses
         ],
