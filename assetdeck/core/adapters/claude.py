@@ -49,7 +49,11 @@ class ClaudeAdapter(Adapter):
             # case-insensitive on Windows, which would make discovery order
             # platform-dependent (see hashing.py for the same rationale)
             entries = sorted(skills_dir.iterdir(), key=lambda p: p.name)
-            for entry in entries:
+        except OSError as e:
+            result.notices.append(f"{skills_dir}: unreadable ({e}) — skipped")
+            return
+        for entry in entries:
+            try:
                 if not entry.is_dir():
                     continue
                 if not (entry / "SKILL.md").is_file():
@@ -57,8 +61,9 @@ class ClaudeAdapter(Adapter):
                     continue
                 result.instances.append(self._instance(
                     AssetKind.SKILL, entry.name, container, entry, hash_dir(entry)))
-        except OSError as e:
-            result.notices.append(f"{skills_dir}: unreadable ({e}) — skipped")
+            except OSError as e:
+                result.notices.append(f"{entry}: unreadable ({e}) — skipped")
+                continue
 
     def _discover_md_tree(self, root: Path, kind: AssetKind, container: Container,
                           result: DiscoveryResult) -> None:
@@ -69,12 +74,17 @@ class ClaudeAdapter(Adapter):
             # ordering is case-insensitive on Windows, which would make
             # discovery order platform-dependent (see hashing.py)
             files = sorted(root.rglob("*.md"), key=lambda p: p.relative_to(root).as_posix())
-            for f in files:
+        except OSError as e:
+            result.notices.append(f"{root}: unreadable ({e}) — skipped")
+            return
+        for f in files:
+            try:
                 name = f.relative_to(root).with_suffix("").as_posix()
                 result.instances.append(self._instance(
                     kind, name, container, f, hash_file(f)))
-        except OSError as e:
-            result.notices.append(f"{root}: unreadable ({e}) — skipped")
+            except OSError as e:
+                result.notices.append(f"{f}: unreadable ({e}) — skipped")
+                continue
 
     def _discover_context(self, base: Path, container: Container,
                           result: DiscoveryResult) -> None:

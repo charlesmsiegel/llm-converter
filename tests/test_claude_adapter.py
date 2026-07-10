@@ -69,6 +69,29 @@ def test_discovery_order_is_posix_string_order(tmp_path):
     assert names == ["B-cmd.md"[:-3], "a-cmd.md"[:-3]]  # POSIX string order: B < a
 
 
+def test_one_unhashable_skill_does_not_sink_the_rest(tmp_path, monkeypatch):
+    skills = tmp_path / ".claude" / "skills"
+    for name in ("aa-skill", "zz-skill"):
+        d = skills / name
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(f"---\nname: {name}\ndescription: d\n---\nX.\n")
+
+    from assetdeck.core.adapters import claude as claude_mod
+
+    real_hash_dir = claude_mod.hash_dir
+
+    def deny(path):
+        if path.name == "aa-skill":
+            raise PermissionError(13, "denied", str(path))
+        return real_hash_dir(path)
+
+    monkeypatch.setattr(claude_mod, "hash_dir", deny)
+    result = ClaudeAdapter().discover(Container.repo(tmp_path))
+    names = [i.name for i in result.instances if i.kind is AssetKind.SKILL]
+    assert names == ["zz-skill"]
+    assert any("aa-skill" in n for n in result.notices)
+
+
 def test_unreadable_skills_dir_is_a_notice(tmp_path, monkeypatch):
     skills = tmp_path / ".claude" / "skills"
     skills.mkdir(parents=True)
