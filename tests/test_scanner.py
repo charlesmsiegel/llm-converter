@@ -96,10 +96,10 @@ def test_unstatable_child_is_a_notice_not_a_crash(tmp_path, monkeypatch):
 
     real_is_repo = scanner._is_repo
 
-    def deny(path):
+    def deny(path, markers):
         if path == cursed:
             raise PermissionError(13, "denied", str(path))
-        return real_is_repo(path)
+        return real_is_repo(path, markers)
 
     monkeypatch.setattr(scanner, "_is_repo", deny)
     result = scan([root], home=tmp_path / "home")

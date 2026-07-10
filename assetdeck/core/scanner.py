@@ -4,12 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from assetdeck.core.adapters.base import Adapter
 from assetdeck.core.adapters.claude import ClaudeAdapter
 from assetdeck.core.model import AssetInstance, Container
 
-ADAPTERS: list[type] = [ClaudeAdapter]
-
-_REPO_MARKERS = (".git", ".claude", "CLAUDE.md")
+ADAPTERS: list[type[Adapter]] = [ClaudeAdapter]
 
 
 @dataclass
@@ -18,12 +17,15 @@ class ScanResult:
     notices: list[str] = field(default_factory=list)
 
 
-def _is_repo(path: Path) -> bool:
-    return any((path / marker).exists() for marker in _REPO_MARKERS)
+def _is_repo(path: Path, markers: set[str]) -> bool:
+    return any((path / marker).exists() for marker in markers)
 
 
 def scan(roots: list[Path], home: Path | None = None) -> ScanResult:
     result = ScanResult()
+    markers = {".git"}
+    for adapter_cls in ADAPTERS:
+        markers.update(adapter_cls.repo_markers)
     containers = [Container.global_scope()]
     for root in dict.fromkeys(r.resolve() for r in roots):
         if not root.is_dir():
@@ -39,7 +41,7 @@ def scan(roots: list[Path], home: Path | None = None) -> ScanResult:
             continue
         for child in children:
             try:
-                if _is_repo(child):
+                if _is_repo(child, markers):
                     containers.append(Container.repo(child))
             except OSError as e:
                 result.notices.append(f"{child}: unreadable ({e}) — skipped")

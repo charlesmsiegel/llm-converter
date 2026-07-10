@@ -16,6 +16,11 @@ class DiscoveryResult:
 class Adapter(ABC):
     framework: Framework
 
+    #: Directory/file names at a repo root that indicate this framework is
+    #: present (e.g. `.claude`, `CLAUDE.md`). Used by the scanner to decide
+    #: whether a directory is a repo worth discovering assets in.
+    repo_markers: tuple[str, ...] = ()
+
     @abstractmethod
     def discover(self, container: Container) -> DiscoveryResult:
         """Read-only scan of one container. Malformed assets become notices,
