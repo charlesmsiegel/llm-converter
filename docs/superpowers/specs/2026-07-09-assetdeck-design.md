@@ -262,6 +262,12 @@ visual-design pass described above remains deferred.
 **Detail drawer:** any asset → rendered content (SKILL.md, frontmatter, JSON),
 provenance history, per-framework export preview.
 
+**Scan folders:** a header "Folders" dialog lists, adds, and removes scan roots
+without leaving the GUI (`POST /api/roots`, `POST /api/roots/remove` — settings
+mutations only, so exempt from plan-then-execute like adopt). GUI adds are
+validated as existing directories; the CLI's `roots --add` keeps its historical
+tolerance for not-yet-created paths.
+
 ## 7. Error Handling
 
 - **Plan-then-execute everywhere.** Execution journals each step; on mid-plan

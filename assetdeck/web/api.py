@@ -28,7 +28,7 @@ from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 from assetdeck.core.provenance import ProvenanceStore, container_key, instance_identity
 from assetdeck.core.record import provenance_record_translation
 from assetdeck.core.scanner import ScanResult, scan
-from assetdeck.core.settings import load_settings
+from assetdeck.core.settings import SettingsError, add_root, load_settings, remove_root
 from assetdeck.core.status import AssetGroup, compute_status, reconcile
 from assetdeck.core.surgery import SurgeryError
 from assetdeck.core.transfer import (
@@ -113,6 +113,33 @@ def create_app(home: Path | None = None) -> FastAPI:
             "roots": [r.as_posix() for r in settings.roots],
             "locations": _serialize_locations(result),
         }
+
+    @app.post("/api/roots")
+    def post_roots(body: dict = Body(...)):
+        """Add a scan root (folder). Settings mutation only — no asset ever
+        moves — so like /api/adopt it is exempt from plan-then-execute.
+        must_exist gives the GUI typo protection the CLI never had."""
+        raw = body.get("path")
+        if not raw or not isinstance(raw, str):
+            return JSONResponse(status_code=400, content={"error": "path is required"})
+        try:
+            settings = add_root(Path(raw), home=home, must_exist=True)
+        except SettingsError as e:
+            return JSONResponse(status_code=400, content={"error": str(e)})
+        return {"roots": [r.as_posix() for r in settings.roots]}
+
+    @app.post("/api/roots/remove")
+    def post_roots_remove(body: dict = Body(...)):
+        """Remove a scan root. Accepts exactly the strings /api/state
+        serves, including roots whose directory no longer exists."""
+        raw = body.get("path")
+        if not raw or not isinstance(raw, str):
+            return JSONResponse(status_code=400, content={"error": "path is required"})
+        try:
+            settings = remove_root(Path(raw), home=home)
+        except SettingsError as e:
+            return JSONResponse(status_code=404, content={"error": str(e)})
+        return {"roots": [r.as_posix() for r in settings.roots]}
 
     @app.get("/api/inventory")
     def get_inventory() -> dict:

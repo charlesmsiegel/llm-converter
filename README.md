@@ -30,6 +30,9 @@ assetdeck ls                # inventory everything
 assetdeck serve             # open the GUI
 ```
 
+Scan folders can also be managed from the GUI itself — the **Folders** button
+in the header adds and removes roots without touching the CLI.
+
 ## CLI
 
 | Verb | What it does |

@@ -12,6 +12,13 @@
   box-sizing: border-box;
 }
 
+/* Author display rules (e.g. .transfer-view's grid) beat the UA's
+ * [hidden] { display: none } in the cascade, which left the transfer
+ * panel visible behind the inventory tab. Re-assert hidden here. */
+[hidden] {
+  display: none !important;
+}
+
 body {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   margin: 0;
@@ -47,6 +54,20 @@ body {
 .tab-btn.is-active {
   background: var(--bg-muted);
   font-weight: 600;
+}
+
+.roots-open {
+  margin-left: auto;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--border);
+  background: none;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+/* When the notices badge is visible it takes over the right edge. */
+.roots-open + .notices-badge:not([hidden]) {
+  margin-left: 0;
 }
 
 .notices-badge {
@@ -222,6 +243,55 @@ dialog h2 {
 
 .toast-error {
   border-color: var(--lossy);
+}
+
+/* ---------- scan-folder (roots) dialog ---------- */
+
+.roots-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+
+.roots-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--bg-muted);
+}
+
+.root-path {
+  flex: 1;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
+.roots-add-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.roots-add-form input {
+  flex: 1;
+  padding: 0.35rem 0.5rem;
+}
+
+.roots-error {
+  color: var(--lossy);
+  font-size: 0.85rem;
+}
+
+.link-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* ---------- inventory view ---------- */
