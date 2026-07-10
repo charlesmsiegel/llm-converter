@@ -6,9 +6,19 @@ from pathlib import Path
 
 from assetdeck.core.adapters.base import Adapter
 from assetdeck.core.adapters.claude import ClaudeAdapter
+from assetdeck.core.adapters.codex import CodexAdapter
+from assetdeck.core.adapters.kiro_cli import KiroCliAdapter
+from assetdeck.core.adapters.kiro_ide import KiroIdeAdapter
+from assetdeck.core.adapters.kiro_shared import KiroSharedAdapter
 from assetdeck.core.model import AssetInstance, Container
 
-ADAPTERS: list[type[Adapter]] = [ClaudeAdapter]
+ADAPTERS: list[type[Adapter]] = [
+    ClaudeAdapter,
+    KiroSharedAdapter,
+    KiroIdeAdapter,
+    KiroCliAdapter,
+    CodexAdapter,
+]
 
 
 @dataclass
