@@ -184,6 +184,73 @@ def test_kiro_ide_legacy_same_framework_no_name_injected(tmp_path):
     assert round_tripped.fragment == data
 
 
+def test_kiro_ide_aggregated_to_claude_drops_unmapped_keys(tmp_path):
+    entry = {"name": "custom-hook", "trigger": "PreToolUse",
+              "action": {"type": "command", "command": "echo hi"},
+              "matcher": "Bash", "timeout": 30, "enabled": True}
+    inst = _kiro_ide_aggregated_source(tmp_path, entry, "custom-hook")
+    dest_container = Container.repo(tmp_path / "dst")
+
+    ws = from_ir(to_ir(inst), Framework.CLAUDE, dest_container)
+
+    dest = dest_container.repo_path / ".claude" / "settings.json"
+    written = json.loads(ws.files[dest].decode())["hooks"]["PreToolUse"][0]
+    assert written == {"matcher": "Bash",
+                        "hooks": [{"type": "command", "command": "echo hi",
+                                   "timeout": 30}]}
+    dropped = [n for n in ws.report.notes if n.level == "dropped"]
+    assert any("enabled" in n.detail and "name" in n.detail for n in dropped)
+
+
+def test_codex_command_windows_to_kiro_ide_tagged_lossy11(tmp_path):
+    entry = {"matcher": "Bash", "hooks": [
+        {"type": "command", "command": "echo hi", "commandWindows": "echo win"}]}
+    inst = _codex_source(tmp_path, "PreToolUse", entry)
+    dest_container = Container.repo(tmp_path / "dst")
+
+    ws = from_ir(to_ir(inst), Framework.KIRO_IDE, dest_container)
+
+    dropped = [n for n in ws.report.notes if n.issue == "LOSSY-11"]
+    assert len(dropped) == 1
+    assert "commandWindows" in dropped[0].detail
+
+
+def test_degenerate_handler_skipped_never_writes_null_prompt(tmp_path):
+    entry = {"matcher": "Bash", "hooks": [
+        {"type": "command", "command": "echo hi"},
+        {"type": "mystery"}]}
+    inst = _claude_source(tmp_path, "PreToolUse", entry)
+    dest_container = Container.repo(tmp_path / "dst")
+
+    ws = from_ir(to_ir(inst), Framework.KIRO_IDE, dest_container)
+
+    [dest_path] = ws.files.keys()
+    raw = ws.files[dest_path].decode()
+    assert "prompt" not in raw
+    doc = json.loads(raw)
+    assert len(doc["hooks"]) == 1
+    assert doc["hooks"][0]["action"] == {"type": "command", "command": "echo hi"}
+    assert any("neither command nor prompt" in n.detail for n in ws.report.notes)
+
+
+def test_settings_local_json_source_promotion_note(tmp_path):
+    entry = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo hi"}]}
+    src = tmp_path / "src" / ".claude" / "settings.local.json"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    src.write_text(json.dumps({"hooks": {"PreToolUse": [entry]}}))
+    inst = _instance(src, "settings.local.json:PreToolUse[0]", Framework.CLAUDE,
+                     Container.repo(tmp_path / "src"))
+    dest_container = Container.repo(tmp_path / "dst")
+
+    ws = from_ir(to_ir(inst), Framework.CLAUDE, dest_container)
+
+    dest = dest_container.repo_path / ".claude" / "settings.json"
+    assert dest in ws.files
+    assert any(
+        "settings.local.json" in n.detail and "sharing scope" in n.detail
+        for n in ws.report.notes)
+
+
 def test_kiro_cli_agent_spawn_to_claude_notes_provenance(tmp_path):
     entry = {"command": "echo hi"}
     inst = _kiro_cli_source(tmp_path, "agentSpawn", entry)

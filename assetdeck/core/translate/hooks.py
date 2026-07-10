@@ -23,7 +23,10 @@ crossing between them (or writing back to the same framework) is a plain
 `json_append` of the fragment — no field mapping, only an event-canonicity
 gate that's skipped for same-framework writes (a same-framework copy isn't a
 translation, so a framework-specific event like codex's PermissionRequest is
-never a loss). KIRO_IDE has no shared config file to append into, so writing
+never a loss). A KIRO_IDE aggregated source doesn't share that schema, so
+writing it toward CLAUDE/CODEX maps the single handler across field-by-field
+(`_kiro_ide_entry_to_matcher_group`), disclosing whatever kiro-only keys
+don't survive. KIRO_IDE has no shared config file to append into, so writing
 an aggregated entry there always creates a fresh standalone file
 (`.kiro/hooks/assetdeck-{slug}.json`) rather than growing an existing one; a
 same-framework *legacy* `.kiro.hook` source (no `trigger`/`action` shape) is
@@ -188,7 +191,7 @@ _SLUG_RE = re.compile(r"[^a-z0-9-]")
 
 
 def _slugify(name: str) -> str:
-    return _SLUG_RE.sub("-", name.lower())
+    return _SLUG_RE.sub("-", name.lower()).strip("-")
 
 
 def _require_cross_framework_event(ir: HookIR, target: Framework) -> None:
@@ -215,6 +218,34 @@ def _note_agent_spawn_provenance(ir: HookIR, ws: WriteSet) -> None:
             "transformed", "trigger agentSpawn mapped to SessionStart")
 
 
+def _matcher_group_fragment(ir: HookIR, ws: WriteSet, target: Framework) -> dict:
+    """Claude/Codex both speak the same matcher-group shape, so any source
+    already in that shape (claude, codex, kiro-cli's bare handler) passes
+    through untouched. A kiro-ide aggregated source doesn't share that
+    shape and needs field-level mapping (module docstring)."""
+    if ir.source_framework == Framework.KIRO_IDE.value:
+        fragment = _kiro_ide_entry_to_matcher_group(ir, ws)
+    else:
+        fragment = dict(ir.fragment)
+    if ir.source_framework == target.value:
+        ws.report.add("mapped", f"{ir.event} (verbatim, same framework)")
+    else:
+        ws.report.add("mapped", f"{ir.event} -> {target.value} hook")
+    return fragment
+
+
+def _note_settings_local_promotion(ir: HookIR, ws: WriteSet) -> None:
+    """Claude's `settings.local.json` is a personal, gitignored-by-default
+    file; writing a hook read from it into the shared `settings.json`
+    (the only file `config_path` ever targets) changes who it's shared
+    with — flag that instead of silently promoting scope."""
+    if ir.source_name.startswith("settings.local.json:"):
+        ws.report.add(
+            "transformed",
+            "source was settings.local.json; written to settings.json "
+            "(sharing scope changes)")
+
+
 def _write_claude(ir: HookIR, dest_container: Container,
                   home: Path | None) -> WriteSet:
     _require_cross_framework_event(ir, Framework.CLAUDE)
@@ -222,13 +253,10 @@ def _write_claude(ir: HookIR, dest_container: Container,
     path = adapter.config_path(AssetKind.HOOK, dest_container)
     ws = WriteSet()
     _note_agent_spawn_provenance(ir, ws)
-    if ir.source_framework == Framework.CLAUDE.value:
-        ws.report.add("mapped", f"{ir.event} (verbatim, same framework)")
-    else:
-        ws.report.add("mapped", f"{ir.event} -> claude hook")
+    _note_settings_local_promotion(ir, ws)
+    fragment = _matcher_group_fragment(ir, ws, Framework.CLAUDE)
     original = path.read_bytes() if path.exists() else None
-    new_bytes, index = json_append(
-        original, ["hooks", ir.event], dict(ir.fragment))
+    new_bytes, index = json_append(original, ["hooks", ir.event], fragment)
     ws.files[path] = new_bytes
     ws.dest_kind = AssetKind.HOOK
     ws.dest_name = f"{path.name}:{ir.event}[{index}]"
@@ -242,27 +270,28 @@ def _write_codex(ir: HookIR, dest_container: Container,
     path = adapter.config_path(AssetKind.HOOK, dest_container)
     ws = WriteSet()
     _note_agent_spawn_provenance(ir, ws)
-    if ir.source_framework == Framework.CODEX.value:
-        ws.report.add("mapped", f"{ir.event} (verbatim, same framework)")
-    else:
-        ws.report.add("mapped", f"{ir.event} -> codex hook")
+    fragment = _matcher_group_fragment(ir, ws, Framework.CODEX)
     original = path.read_bytes() if path.exists() else None
-    new_bytes, index = json_append(original, [ir.event], dict(ir.fragment))
+    new_bytes, index = json_append(original, [ir.event], fragment)
     ws.files[path] = new_bytes
     ws.dest_kind = AssetKind.HOOK
     ws.dest_name = f"{path.name}:{ir.event}[{index}]"
     return ws
 
 
-def _handler_action(handler: object, ws: WriteSet) -> dict:
+def _handler_action(handler: object, ws: WriteSet, where: str) -> dict | None:
     # Detected by the presence of `command` rather than `type == "command"`
     # so a bare single-handler fragment (e.g. Kiro CLI's `{"command": ...}`,
-    # which has no `type` field at all) still maps correctly.
+    # which has no `type` field at all) still maps correctly. A handler with
+    # neither `command` nor `prompt` carries nothing translatable — noted
+    # and skipped by the caller rather than writing a `prompt: None` stub.
     if isinstance(handler, dict) and "command" in handler:
         return {"type": "command", "command": handler["command"]}
     prompt = handler.get("prompt") if isinstance(handler, dict) else None
     if prompt is None:
-        ws.report.add("dropped", "handler had neither command nor prompt")
+        ws.report.add(
+            "dropped", f"{where}: handler had neither command nor prompt")
+        return None
     return {"type": "agent", "prompt": prompt}
 
 
@@ -276,11 +305,89 @@ def _handlers_and_matcher(fragment: dict) -> tuple[list, object]:
     return [fragment], None
 
 
+# Keys that survive translation at each hop; anything else present on a
+# source fragment/handler is disclosed via a `dropped` note rather than
+# silently discarded. `commandWindows` (Codex) is the one with a filed
+# issue (LOSSY-11, spec item 11) since every other framework here only
+# understands a single `command`.
+_ENTRY_CONSUMED_KEYS = frozenset({"matcher", "hooks"})
+_HANDLER_CONSUMED_KEYS = frozenset({"command", "prompt", "type", "timeout"})
+
+
+def _note_dropped_keys(ws: WriteSet, where: str, keys: set[str]) -> None:
+    if not keys:
+        return
+    issue = "LOSSY-11" if "commandWindows" in keys else None
+    ws.report.add(
+        "dropped", f"{where}: {', '.join(sorted(keys))} — dropped",
+        issue=issue)
+
+
 def _is_legacy_kiro_fragment(fragment: dict) -> bool:
     """Legacy `*.kiro.hook` fragments carry `when`/`then`, never `trigger`
     (that's the aggregated dialect's field) — see module docstring."""
     return "trigger" not in fragment and (
         "when" in fragment or "then" in fragment)
+
+
+def _kiro_ide_entry_to_matcher_group(ir: HookIR, ws: WriteSet) -> dict:
+    """Kiro IDE aggregated entries (`{trigger, action, matcher?, timeout?,
+    name?}`) don't share Claude/Codex's matcher-group shape (`{matcher?,
+    hooks: [...]}`) the way claude<->codex fragments do — map the one
+    handler across and disclose whatever kiro-only keys don't survive."""
+    fragment = ir.fragment
+    action = fragment.get("action")
+    handler = action if isinstance(action, dict) else {}
+    hook_action = _handler_action(handler, ws, ir.source_name)
+    hooks = [hook_action] if hook_action is not None else []
+    if "timeout" in fragment and hooks:
+        hooks[0]["timeout"] = fragment["timeout"]
+    entry: dict = {"hooks": hooks}
+    if "matcher" in fragment:
+        entry["matcher"] = fragment["matcher"]
+    if handler:
+        _note_dropped_keys(
+            ws, ir.source_name, set(handler) - _HANDLER_CONSUMED_KEYS)
+    _note_dropped_keys(
+        ws, ir.source_name,
+        set(fragment) - {"trigger", "action", "matcher", "timeout"})
+    return entry
+
+
+def _kiro_ide_cross_framework_entries(
+        ir: HookIR, ws: WriteSet, slug: str) -> list[dict]:
+    """Non-kiro-ide sources (claude/codex matcher-groups, a bare kiro-cli
+    handler) written toward kiro-ide's aggregated `{version, hooks[]}`
+    dialect — one aggregated entry per handler, named for discovery."""
+    handlers, matcher = _handlers_and_matcher(ir.fragment)
+    if isinstance(ir.fragment.get("hooks"), list):
+        _note_dropped_keys(
+            ws, ir.source_name, set(ir.fragment) - _ENTRY_CONSUMED_KEYS)
+    entries = []
+    for handler in handlers:
+        action = _handler_action(handler, ws, ir.source_name)
+        if action is None:
+            continue
+        entry = {"trigger": ir.event, "action": action}
+        if matcher is not None:
+            entry["matcher"] = matcher
+        if isinstance(handler, dict):
+            if "timeout" in handler:
+                entry["timeout"] = handler["timeout"]
+            _note_dropped_keys(
+                ws, ir.source_name, set(handler) - _HANDLER_CONSUMED_KEYS)
+        entries.append(entry)
+    if matcher is not None:
+        ws.report.add(
+            "transformed", f"{ir.source_name}: matcher passed through")
+    for i, entry in enumerate(entries):
+        entry["name"] = slug if i == 0 else f"{slug}-{i + 1}"
+    if entries:
+        ws.report.add(
+            "transformed",
+            f"handler entries named '{slug}...' for kiro discovery")
+    ws.report.add("mapped", f"{ir.event} -> kiro-ide hook")
+    return entries
 
 
 def _write_kiro_ide_legacy(ir: HookIR, adapter: KiroIdeAdapter,
@@ -327,24 +434,7 @@ def _write_kiro_ide(ir: HookIR, dest_container: Container,
         label = name if isinstance(name, str) and name else 0
         ws.report.add("mapped", f"{ir.event} (verbatim, same framework)")
     else:
-        handlers, matcher = _handlers_and_matcher(ir.fragment)
-        entries = []
-        for handler in handlers:
-            entry = {"trigger": ir.event, "action": _handler_action(handler, ws)}
-            if matcher is not None:
-                entry["matcher"] = matcher
-            if isinstance(handler, dict) and "timeout" in handler:
-                entry["timeout"] = handler["timeout"]
-            entries.append(entry)
-        if matcher is not None:
-            ws.report.add(
-                "transformed", f"{ir.source_name}: matcher passed through")
-        for i, entry in enumerate(entries):
-            entry["name"] = slug if i == 0 else f"{slug}-{i + 1}"
-        ws.report.add(
-            "transformed",
-            f"handler entries named '{slug}...' for kiro discovery")
-        ws.report.add("mapped", f"{ir.event} -> kiro-ide hook")
+        entries = _kiro_ide_cross_framework_entries(ir, ws, slug)
         label = slug
 
     doc = {"version": "v1", "hooks": entries}
