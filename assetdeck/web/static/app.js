@@ -338,6 +338,80 @@ function showToast(message, kind) {
   }, 4000);
 }
 
+/* ---------- scan-folder (roots) management ---------- */
+
+function openRootsDialog() {
+  renderRootsList();
+  el("roots-error").hidden = true;
+  el("roots-add-path").value = "";
+  el("roots-dialog").showModal();
+}
+
+function renderRootsList() {
+  const list = el("roots-list");
+  list.innerHTML = "";
+  el("roots-list-empty").hidden = state.roots.length !== 0;
+  for (const root of state.roots) {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.className = "root-path";
+    span.textContent = root;
+    li.appendChild(span);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Remove";
+    btn.addEventListener("click", () => removeRoot(root));
+    li.appendChild(btn);
+    list.appendChild(li);
+  }
+}
+
+function showRootsError(message) {
+  const err = el("roots-error");
+  err.textContent = message;
+  err.hidden = false;
+}
+
+async function refreshAfterRootsChange(body) {
+  state.roots = body.roots;
+  renderRootsList();
+  el("roots-error").hidden = true;
+  await loadAll();
+  if (!el("panel-inventory").hidden) {
+    await loadInventoryStatus();
+  }
+}
+
+async function addRoot(path) {
+  const resp = await fetchJSON("/api/roots", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+  if (!resp.ok) {
+    showRootsError(resp.body ? resp.body.error : "unknown error");
+    return;
+  }
+  el("roots-add-path").value = "";
+  await refreshAfterRootsChange(resp.body);
+  showToast("Folder added.", "ok");
+}
+
+async function removeRoot(path) {
+  const resp = await fetchJSON("/api/roots/remove", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+  if (!resp.ok) {
+    showRootsError(resp.body ? resp.body.error : "unknown error");
+    return;
+  }
+  await refreshAfterRootsChange(resp.body);
+  showToast("Folder removed.", "ok");
+}
+
 /* ---------- inventory view ---------- */
 
 function populateKindFilter() {
@@ -716,6 +790,15 @@ function wireEvents() {
   el("pane-b-location").addEventListener("change", () => renderTree("b"));
 
   el("notices-badge").addEventListener("click", () => el("notices-dialog").showModal());
+
+  el("roots-open").addEventListener("click", openRootsDialog);
+  el("inventory-roots-add").addEventListener("click", openRootsDialog);
+  el("roots-close").addEventListener("click", () => el("roots-dialog").close());
+  el("roots-add-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const path = el("roots-add-path").value.trim();
+    if (path) addRoot(path);
+  });
 
   el("action-copy").addEventListener("click", () => {
     const body = buildPlanBody("copy");

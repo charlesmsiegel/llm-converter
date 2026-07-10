@@ -15,6 +15,7 @@
     <button type="button" role="tab" id="tab-inventory" aria-controls="panel-inventory"
             aria-selected="false" class="tab-btn">Inventory</button>
   </nav>
+  <button type="button" id="roots-open" class="roots-open">Folders</button>
   <button type="button" id="notices-badge" class="notices-badge" hidden>
     <span id="notices-count">0</span> notices
   </button>
@@ -58,7 +59,9 @@
     </div>
 
     <div id="inventory-roots-empty" class="empty-state" hidden>
-      No roots configured. Add roots via <code>assetdeck roots --add</code> or settings.
+      No scan folders configured.
+      <button type="button" id="inventory-roots-add" class="link-btn">Add a folder</button>
+      to start scanning for assets.
     </div>
     <div id="inventory-drift-banner" class="drift-banner" hidden></div>
     <p id="inventory-empty" class="empty-state" hidden>No assets found.</p>
@@ -97,6 +100,23 @@
   <h3>Export preview</h3>
   <div id="detail-drawer-export"></div>
 </aside>
+
+<dialog id="roots-dialog">
+  <h2>Scan folders</h2>
+  <p class="hint">assetdeck scans these folders (and your globals) for repos
+    containing assistant assets.</p>
+  <ul id="roots-list" class="roots-list"></ul>
+  <p id="roots-list-empty" class="empty-state" hidden>No folders configured yet.</p>
+  <form id="roots-add-form" class="roots-add-form">
+    <label for="roots-add-path">Folder path</label>
+    <input type="text" id="roots-add-path" placeholder="/home/me/github" required>
+    <button type="submit" id="roots-add-submit">Add</button>
+  </form>
+  <p id="roots-error" class="roots-error" role="alert" hidden></p>
+  <div class="dialog-buttons">
+    <button type="button" id="roots-close">Close</button>
+  </div>
+</dialog>
 
 <dialog id="notices-dialog">
   <h2>Scan notices</h2>

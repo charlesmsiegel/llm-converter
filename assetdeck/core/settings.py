@@ -41,6 +41,38 @@ def load_settings(home: Path | None = None) -> Settings:
         raise SettingsError(f"{path}: {e}") from e
 
 
+def add_root(root: Path, home: Path | None = None, *,
+             must_exist: bool = False) -> Settings:
+    """Resolve and append a scan root; idempotent if already configured.
+    must_exist rejects paths that aren't directories — the web UI wants
+    typo protection, while the CLI keeps its historical tolerance (a root
+    may be created after it's configured; the scanner surfaces missing
+    roots as notices either way)."""
+    root = root.resolve()
+    if must_exist and not root.is_dir():
+        raise SettingsError(f"{root}: not a directory")
+    settings = load_settings(home=home)
+    if root not in settings.roots:
+        settings.roots.append(root)
+        save_settings(settings, home=home)
+    return settings
+
+
+def remove_root(root: Path, home: Path | None = None) -> Settings:
+    """Remove a configured scan root. Matches by raw Path equality or by
+    POSIX string — no resolve(), so an entry is removable by exactly the
+    string the tool itself serves (/api/state, `assetdeck roots`) even if
+    the underlying directory no longer exists."""
+    settings = load_settings(home=home)
+    keep = [r for r in settings.roots
+            if r != root and r.as_posix() != root.as_posix()]
+    if len(keep) == len(settings.roots):
+        raise SettingsError(f"{root}: not a configured root")
+    settings.roots = keep
+    save_settings(settings, home=home)
+    return settings
+
+
 def save_settings(settings: Settings, home: Path | None = None) -> None:
     """Write via a temp file in the same directory + os.replace, so a crash
     or failed replace never leaves config.json truncated or half-written —

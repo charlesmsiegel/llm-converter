@@ -12,7 +12,7 @@ from assetdeck.core.ir import TranslationError
 from assetdeck.core.model import AssetKind, Container, Framework
 from assetdeck.core.record import provenance_record_translation
 from assetdeck.core.scanner import scan
-from assetdeck.core.settings import SettingsError, load_settings, save_settings
+from assetdeck.core.settings import SettingsError, add_root, load_settings
 from assetdeck.core.surgery import SurgeryError
 from assetdeck.core.transfer import (
     build_plan, execute_plan, TransferError, translate_dest_warnings,
@@ -251,12 +251,10 @@ def _cmd_adopt(args) -> int:
 
 
 def _cmd_roots(args: argparse.Namespace) -> int:
-    settings = load_settings(home=args.home)
     if args.add is not None:
-        root = args.add.resolve()
-        if root not in settings.roots:
-            settings.roots.append(root)
-            save_settings(settings, home=args.home)
+        settings = add_root(args.add, home=args.home)
+    else:
+        settings = load_settings(home=args.home)
     for root in settings.roots:
         print(root)
     return 0

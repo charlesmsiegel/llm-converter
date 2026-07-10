@@ -114,6 +114,15 @@ Suite after: ~244. Commit: `feat: assetdeck serve`.
 - **Backlog (GUI v2 / visual pass):** server-rendered diffs for cell pairs and
   overwrite confirms (needs a core diff helper); config before/after snippets
   in confirm dialogs; drag-and-drop between panes; /api/meta for
-  framework/kind lists (removes hardcoded JS arrays); settings surface for
-  roots in the GUI; favicon; CRLF-only dest edits pass preimage checks
-  (hash normalization — comment-level acknowledgment).
+  framework/kind lists (removes hardcoded JS arrays); favicon; CRLF-only dest
+  edits pass preimage checks (hash normalization — comment-level
+  acknowledgment).
+- **Post-v1 fixes:** tab switching never actually hid the Transfer panel —
+  `.transfer-view`'s `display: grid` (author origin) beats the UA stylesheet's
+  `[hidden] { display: none }`, so both tabs rendered the transfer panes;
+  style.css now re-asserts `[hidden] { display: none !important }`. Backlog
+  item "settings surface for roots in the GUI" shipped: header **Folders**
+  dialog backed by `POST /api/roots` / `POST /api/roots/remove`, with the
+  add/remove logic in core (`settings.add_root`/`remove_root`, shared with
+  the CLI); web adds are validated as existing directories, removes match
+  the exact strings `/api/state` serves.
