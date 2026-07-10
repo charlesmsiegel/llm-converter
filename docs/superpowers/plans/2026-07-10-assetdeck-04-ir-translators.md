@@ -770,3 +770,19 @@ def test_translate_refusal_exits_2(tmp_path, capsys):
 - `assetdeck translate` moves skills/context/commands/agents across all four frameworks with per-field reports; refusals cite LOSSY tags; dry-run writes nothing.
 - Round-trip identity proven for every kind (same-framework byte equality tests).
 - tomlkit is the only new dependency.
+
+## Plan errata & follow-ups (from execution)
+
+- Plan sample-code bugs fixed during execution: `_enforce_name` (3 rounds —
+  yaml roundtrip corruption → line-targeted → fence-anchored + spaced-colon);
+  codex `AGENTS.override.md` now passes through natively (round-trip identity);
+  codex same-framework command falls back to skill-wrap for repo targets;
+  command writers report dropped frontmatter; provenance keys for translate
+  derived from post-write adapter discovery (writers stamp
+  WriteSet.dest_kind/dest_name; CLI special-case removed).
+- **Deferred (backlog):** nested command/agent names translate into locations
+  the target adapters don't scan (kiro prompts/codex skills are top-level
+  only) — refuse or flatten with a note; CRLF edge in _enforce_name; yaml
+  safe_dump allow_unicode/width cosmetics; warning-text dedup helper when
+  Plan 5's dest_warnings() hook lands; AGENTS.md dual-tagging (context._read
+  branches on kiro tags — shape will change when tagging arrives).
