@@ -1,25 +1,94 @@
 "use strict";
 
-/* assetdeck transfer-view frontend (Plan 6 Task 4). Vanilla JS, no build
- * step, no external assets. Talks only to the JSON endpoints in
- * assetdeck/web/api.py — see that file's docstring for the plan-then-execute
- * contract this UI implements. */
+/* assetdeck frontend — themed redesign. Vanilla JS, no build step, no
+ * external assets. Talks only to the JSON endpoints in assetdeck/web/api.py
+ * (plan-then-execute contract unchanged).
+ *
+ * Themes: body[data-theme] drives all styling (see style.css). The choice is
+ * persisted in localStorage("assetdeck-theme"); "system" follows the OS
+ * (dark -> terminal, light -> utility).
+ *
+ * Demo mode: if the initial /api/state fetch fails (server not running),
+ * the UI fills with sample data and shows a "demo data" chip; mutating
+ * actions are stubbed. */
 
 const FRAMEWORKS = ["claude", "kiro-ide", "kiro-cli", "codex"];
 const KINDS = ["skill", "agent", "command", "hook", "mcp_server", "context"];
 
+/* ---------- themes ---------- */
+
+const THEME_KEY = "assetdeck-theme";
+const THEMES = ["terminal", "utility", "commander", "workbench"];
+
+const PERSONA = {
+  terminal: { kindLabel: (k, n) => `${k} · ${n}` },
+  utility: {
+    kindLabel: (k) => ({
+      skill: "Skills", agent: "Agents", command: "Commands",
+      hook: "Hooks", mcp_server: "MCP servers", context: "Context",
+    })[k] || k,
+  },
+  commander: { kindLabel: (k) => `── ${k.toUpperCase()} ──` },
+  workbench: {
+    kindLabel: (k) => ({
+      skill: "Skill", agent: "Agent", command: "Command",
+      hook: "Hook", mcp_server: "MCP server", context: "Context",
+    })[k] || k,
+  },
+};
+
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+function resolveTheme(pref) {
+  if (THEMES.includes(pref)) return pref;
+  return systemDark.matches ? "terminal" : "utility";
+}
+
+function currentTheme() {
+  return document.body.dataset.theme || "utility";
+}
+
+function applyTheme(pref, rerender) {
+  document.body.dataset.theme = resolveTheme(pref);
+  el("theme-select").value = THEMES.includes(pref) ? pref : "system";
+  if (rerender) {
+    renderTree("a");
+    renderTree("b");
+    if (!el("panel-inventory").hidden) renderInventoryTable();
+  }
+}
+
+function initTheme() {
+  const stored = localStorage.getItem(THEME_KEY) || "system";
+  applyTheme(stored, false);
+  el("theme-select").addEventListener("change", () => {
+    const pref = el("theme-select").value;
+    localStorage.setItem(THEME_KEY, pref);
+    applyTheme(pref, true);
+  });
+  systemDark.addEventListener("change", () => {
+    if ((localStorage.getItem(THEME_KEY) || "system") === "system") {
+      applyTheme("system", true);
+    }
+  });
+}
+
+/* ---------- state ---------- */
+
 const state = {
-  locations: [],       // /api/state locations
-  instances: [],        // /api/inventory instances
+  locations: [],
+  instances: [],
   notices: [],
-  selected: null,        // the source AssetInstance-shaped object chosen in pane A
-  lastPlanBody: null,    // body used for the most recent /api/plan call
-  lastPlan: null,        // response of the most recent /api/plan call
-  roots: [],             // /api/state roots (inventory "no roots" empty state)
-  groups: [],            // /api/status groups
-  drawerGroup: null,      // currently open detail-drawer group ({kind, name, ...})
-  drawerContainer: null,  // container key of the instance shown in the drawer
-  drawerAsset: null,      // last /api/asset response shown in the drawer
+  selected: null,
+  lastPlanBody: null,
+  lastPlan: null,
+  roots: [],
+  groups: [],
+  drawerGroup: null,
+  drawerContainer: null,
+  drawerAsset: null,
+  lastScan: null,
+  demo: false,
 };
 
 function el(id) {
@@ -37,6 +106,99 @@ async function fetchJSON(url, options) {
   return { status: resp.status, ok: resp.ok, body };
 }
 
+/* ---------- demo fallback (server not running) ---------- */
+
+const DEMO = {
+  state: {
+    roots: ["~/github"],
+    locations: [
+      { container: "global:claude", scan_container: "global", framework: "claude", label: "global · claude", path: "~/.claude" },
+      { container: "global:codex", scan_container: "global", framework: "codex", label: "global · codex", path: "~/.codex" },
+      { container: "~/github/dotfiles", scan_container: "~/github/dotfiles", framework: null, label: "repo · dotfiles", path: null },
+      { container: "~/github/llm-converter", scan_container: "~/github/llm-converter", framework: null, label: "repo · llm-converter", path: null },
+    ],
+  },
+  inventory: {
+    notices: ["Skipped ~/github/scratch: not a git repository.", "Unreadable settings.json in ~/github/old-proj (parse error)."],
+    instances: [
+      { container: "~/github/dotfiles", kind: "skill", name: "code-review", frameworks: ["claude"], hash: "8f3a2c1dbe0144aa", path: ".claude/skills/code-review" },
+      { container: "~/github/dotfiles", kind: "skill", name: "commit-helper", frameworks: ["claude"], hash: "b2e91a0477fe2c10", path: ".claude/skills/commit-helper" },
+      { container: "~/github/dotfiles", kind: "skill", name: "pdf-tools", frameworks: ["codex"], hash: "77c0de12aa93bd05", path: ".codex/prompts/pdf-tools.md" },
+      { container: "~/github/dotfiles", kind: "agent", name: "test-writer", frameworks: ["claude"], hash: "1a9f33d0c2e8b711", path: ".claude/agents/test-writer.md" },
+      { container: "~/github/dotfiles", kind: "agent", name: "doc-scanner", frameworks: ["kiro-ide"], hash: "e4d2b7f9105c33da", path: ".kiro/steering/doc-scanner.md" },
+      { container: "~/github/dotfiles", kind: "hook", name: "pre-commit-guard", frameworks: ["claude"], hash: "0c11aa8ef4d09b62", path: ".claude/settings.json#hooks" },
+      { container: "global", kind: "skill", name: "code-review", frameworks: ["claude"], hash: "44e0917b8cc3a2f0", path: "skills/code-review" },
+      { container: "global", kind: "skill", name: "brainstorm", frameworks: ["claude"], hash: "9d21fc55e07a4318", path: "skills/brainstorm" },
+      { container: "global", kind: "skill", name: "pdf-tools", frameworks: ["codex"], hash: "77c0de12aa93bd05", path: "skills/pdf-tools" },
+      { container: "global", kind: "command", name: "/ship", frameworks: ["claude"], hash: "a01b3c9912d8ee47", path: "commands/ship.md" },
+      { container: "global", kind: "command", name: "/triage", frameworks: ["claude"], hash: "5fe8d240b73a1c96", path: "commands/triage.md" },
+      { container: "global", kind: "mcp_server", name: "github", frameworks: ["claude"], hash: "cc3e7810f52d99ab", path: ".mcp.json#github" },
+      { container: "~/github/llm-converter", kind: "context", name: "CLAUDE.md", frameworks: ["claude"], hash: "f19e02aa6d4b8c53", path: "CLAUDE.md" },
+    ],
+  },
+  status: {
+    groups: [
+      { kind: "skill", name: "code-review", in_sync: false, instances: [
+        { container: "~/github/dotfiles", label: "dotfiles", badge: "edited", frameworks: ["claude"] },
+        { container: "global", label: "~/.claude", badge: "unchanged", frameworks: ["claude"] },
+        { container: "~/github/llm-converter", label: "llm-converter", badge: "untracked", frameworks: ["claude"] },
+      ] },
+      { kind: "skill", name: "commit-helper", in_sync: true, instances: [
+        { container: "~/github/dotfiles", label: "dotfiles", badge: "unchanged", frameworks: ["claude"] },
+        { container: "global", label: "~/.claude", badge: "unchanged", frameworks: ["claude"] },
+      ] },
+      { kind: "agent", name: "test-writer", in_sync: true, instances: [
+        { container: "~/github/dotfiles", label: "dotfiles", badge: "unchanged", frameworks: ["claude"] },
+      ] },
+      { kind: "command", name: "/ship", in_sync: true, instances: [
+        { container: "global", label: "~/.claude", badge: "unchanged", frameworks: ["claude"] },
+      ] },
+      { kind: "mcp_server", name: "github", in_sync: false, instances: [
+        { container: "global", label: "~/.claude", badge: "unchanged", frameworks: ["claude"] },
+        { container: "~/github/dotfiles", label: "dotfiles", badge: "edited", frameworks: ["claude"] },
+      ] },
+      { kind: "context", name: "CLAUDE.md", in_sync: true, instances: [
+        { container: "~/github/llm-converter", label: "llm-converter", badge: "unchanged", frameworks: ["claude"] },
+      ] },
+    ],
+  },
+  asset: {
+    is_dir: false,
+    content: "---\nname: code-review\ndescription: Review staged changes for correctness, style, and risk.\n---\nReview the staged diff. Flag logic errors, missing tests, and risky migrations. Prefer concrete suggestions over vague concerns.",
+    history: [
+      { ts: "2026-07-08 14:02", action: "copy", source: "dotfiles", destination: "~/.claude", content_hash: "44e0917b8cc3a2f0", warnings: [] },
+      { ts: "2026-06-30 09:14", action: "translate", source: "dotfiles", destination: "kiro-ide", content_hash: "77aa02d1e4b93c58", warnings: ["LOSSY-4: hook matcher dropped"] },
+    ],
+    export_preview: {
+      "kiro-ide": { ok: true, files: [".kiro/steering/code-review.md"], notes: [] },
+      "codex": { ok: true, files: [".codex/prompts/code-review.md"], notes: ["LOSSY-2: allowed-tools dropped"] },
+    },
+  },
+  plan: {
+    token: "demo",
+    actions: null,
+    files: [
+      "copy: dotfiles/.claude/skills/code-review/SKILL.md → ~/.claude/skills/code-review/SKILL.md",
+      "copy: dotfiles/.claude/skills/code-review/checklist.md → ~/.claude/skills/code-review/checklist.md",
+    ],
+    warnings: [
+      "Destination exists — it will be backed up, then overwritten.",
+      "Destination is not under version control.",
+    ],
+    notes: ["Same-framework copy — byte-identical, no translation."],
+  },
+};
+
+function enterDemoMode() {
+  state.demo = true;
+  el("demo-chip").hidden = false;
+  state.locations = DEMO.state.locations;
+  state.roots = DEMO.state.roots;
+  state.instances = DEMO.inventory.instances;
+  state.notices = DEMO.inventory.notices;
+  state.groups = DEMO.status.groups;
+}
+
 /* ---------- bootstrap ---------- */
 
 let bootstrapped = false;
@@ -47,31 +209,40 @@ async function loadAll() {
       fetchJSON("/api/state"),
       fetchJSON("/api/inventory"),
     ]);
+    if (!stateResp.ok || !invResp.ok) throw new Error("server unavailable");
+    state.demo = false;
+    el("demo-chip").hidden = true;
     state.locations = stateResp.body.locations;
     state.roots = stateResp.body.roots;
     state.instances = invResp.body.instances;
     state.notices = invResp.body.notices;
-
-    populateLocationSelect(el("pane-a-location"));
-    populateLocationSelect(el("pane-b-location"));
-    // Only default pane B to a distinct location on first load — on later
-    // refreshes (e.g. after a successful execute) keep whatever the user
-    // already had selected, which populateLocationSelect just restored.
-    // Prefer the first repo: globals come first (one entry per framework),
-    // and pane A already defaults to the first of those.
-    if (!bootstrapped && el("pane-b-location").options.length > 1) {
-      const firstRepo = state.locations.findIndex((l) => l.framework === null);
-      el("pane-b-location").selectedIndex = firstRepo !== -1 ? firstRepo : 1;
-    }
-    bootstrapped = true;
-
-    renderNotices();
-    renderTree("a");
-    renderTree("b");
-    updateActionState();
   } catch (e) {
-    showToast(`Failed to load: ${e && e.message ? e.message : e}`, "error");
+    if (!state.demo) {
+      enterDemoMode();
+      showToast("assetdeck server not reachable — showing demo data.", "error");
+    }
   }
+
+  state.lastScan = new Date();
+
+  populateLocationSelect(el("pane-a-location"));
+  populateLocationSelect(el("pane-b-location"));
+  // Only default pane B to a distinct location on first load — on later
+  // refreshes (e.g. after a successful execute) keep whatever the user
+  // already had selected, which populateLocationSelect just restored.
+  // Prefer the first repo: globals come first (one entry per framework),
+  // and pane A already defaults to the first of those.
+  if (!bootstrapped && el("pane-b-location").options.length > 1) {
+    const firstRepo = state.locations.findIndex((l) => l.framework === null);
+    el("pane-b-location").selectedIndex = firstRepo !== -1 ? firstRepo : 1;
+  }
+  bootstrapped = true;
+
+  renderNotices();
+  renderTree("a");
+  renderTree("b");
+  updateActionState();
+  updateStatusBars();
 }
 
 function populateLocationSelect(selectEl) {
@@ -137,20 +308,22 @@ function renderTree(pane) {
     return;
   }
 
+  const persona = PERSONA[currentTheme()] || PERSONA.utility;
+
   for (const kind of [...byKind.keys()].sort()) {
-    const details = document.createElement("details");
-    details.open = true;
-    const summary = document.createElement("summary");
-    summary.textContent = kind;
-    details.appendChild(summary);
+    const group = byKind.get(kind);
+
+    const label = document.createElement("div");
+    label.className = "kind-label";
+    label.textContent = persona.kindLabel(kind, group.length);
+    treeEl.appendChild(label);
 
     const list = document.createElement("ul");
     list.className = "asset-list";
-    for (const item of byKind.get(kind).sort((x, y) => x.name.localeCompare(y.name))) {
+    for (const item of group.sort((x, y) => x.name.localeCompare(y.name))) {
       list.appendChild(renderAssetRow(pane, item));
     }
-    details.appendChild(list);
-    treeEl.appendChild(details);
+    treeEl.appendChild(list);
   }
 }
 
@@ -166,26 +339,34 @@ function renderAssetRow(pane, item) {
     btn.setAttribute("aria-pressed", "false");
   }
 
+  const chip = document.createElement("span");
+  chip.className = "kind-chip";
+  chip.dataset.kind = item.kind;
+  chip.textContent = item.kind === "mcp_server" ? "M" : item.kind.charAt(0).toUpperCase();
+  btn.appendChild(chip);
+
   // Nested assets inside a git repo carry the full unique name
   // ("frontend/AGENTS.md") plus a subpath ("frontend"); show the bare name
   // with the in-repo location alongside instead of the raw prefixed name.
+  // The subpath lives inside the name span so the commander theme's grid
+  // columns (name / fw / hash) stay aligned.
   const nested = item.subpath && item.name.startsWith(item.subpath + "/");
   const nameSpan = document.createElement("span");
   nameSpan.className = "asset-name";
   nameSpan.textContent = nested
     ? item.name.slice(item.subpath.length + 1) : item.name;
-  btn.appendChild(nameSpan);
-
   if (nested) {
     const subpath = document.createElement("span");
     subpath.className = "asset-subpath";
     subpath.textContent = `${item.subpath}/`;
-    btn.appendChild(subpath);
+    nameSpan.appendChild(subpath);
   }
+  btn.appendChild(nameSpan);
 
   for (const fw of item.frameworks) {
     const badge = document.createElement("span");
-    badge.className = "badge framework-badge";
+    badge.className = "framework-badge";
+    badge.dataset.fw = fw;
     badge.textContent = fw;
     btn.appendChild(badge);
   }
@@ -215,15 +396,37 @@ function selectSourceAsset(item) {
 
 function updateActionState() {
   const has = state.selected !== null;
-  el("action-copy").disabled = !has;
-  el("action-move").disabled = !has;
-  el("action-translate").disabled = !has;
-  el("selection-summary").textContent = has
-    ? `Selected: ${state.selected.kind} "${state.selected.name}" (${state.selected.frameworks.join(", ")})`
-    : "No asset selected.";
-  if (!has) {
-    el("translate-target-wrap").hidden = true;
-  }
+  document.querySelectorAll("[data-action]").forEach((btn) => {
+    btn.disabled = !has;
+  });
+
+  const name = has ? state.selected.name : "No asset selected";
+  const meta = has
+    ? `${state.selected.kind} · ${state.selected.frameworks.join(", ")}`
+    : "";
+  document.querySelectorAll("[data-sel-name]").forEach((n) => { n.textContent = name; });
+  document.querySelectorAll("[data-sel-meta]").forEach((n) => { n.textContent = meta; });
+
+  updateStatusBars();
+}
+
+function updateStatusBars() {
+  // terminal status line
+  el("status-counts").textContent =
+    `${state.instances.length} assets · ${state.locations.length} locations`;
+  el("status-sel").textContent = state.selected
+    ? `${state.selected.kind}/${state.selected.name}`
+    : "";
+  const scan = state.lastScan
+    ? `last scan ${state.lastScan.toTimeString().slice(0, 8)}`
+    : "";
+  el("status-scan").textContent = scan;
+  // commander F-key bar
+  el("fkey-scan").textContent = scan.replace("last scan", "scan");
+  // workbench tray destination
+  const destSel = el("pane-b-location");
+  const destLabel = destSel.selectedOptions[0] ? destSel.selectedOptions[0].textContent : "";
+  el("tray-dest").textContent = destLabel;
 }
 
 /* ---------- actions -> plan -> modal -> execute ---------- */
@@ -254,6 +457,12 @@ function buildPlanBody(op, targetFramework) {
 }
 
 async function runPlan(body) {
+  if (state.demo) {
+    state.lastPlanBody = body;
+    state.lastPlan = DEMO.plan;
+    openPlanDialog(body, DEMO.plan);
+    return DEMO.plan;
+  }
   const resp = await fetchJSON("/api/plan", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -281,6 +490,7 @@ function openPlanDialog(body, plan) {
   filesHeading.textContent = "Files";
   container.appendChild(filesHeading);
   const fileList = document.createElement("ul");
+  fileList.className = "files";
   for (const f of files || []) {
     const li = document.createElement("li");
     li.textContent = f;
@@ -321,6 +531,11 @@ function openPlanDialog(body, plan) {
 }
 
 async function confirmPlan() {
+  if (state.demo) {
+    el("plan-dialog").close();
+    showToast("Demo mode — nothing was written.", "ok");
+    return;
+  }
   const body = { ...state.lastPlanBody, token: state.lastPlan.token, confirm: true };
   const resp = await fetchJSON("/api/execute", {
     method: "POST",
@@ -349,6 +564,36 @@ async function rebuildStalePlan() {
   if (state.lastPlanBody) {
     await runPlan(state.lastPlanBody);
   }
+}
+
+function actionCopy() {
+  const body = buildPlanBody("copy");
+  if (body !== null) runPlan(body);
+}
+
+function actionMove() {
+  const body = buildPlanBody("move");
+  if (body !== null) runPlan(body);
+}
+
+function actionTranslate() {
+  if (!state.selected) {
+    showToast("Select an asset first.", "error");
+    return;
+  }
+  const select = el("translate-target");
+  select.innerHTML = "";
+  for (const fw of FRAMEWORKS) {
+    const opt = document.createElement("option");
+    opt.value = fw;
+    opt.textContent = fw;
+    select.appendChild(opt);
+  }
+  // A per-framework global destination already names the target — the
+  // API refuses a mismatch, so preselect the matching framework.
+  const destLoc = locationByKey(el("pane-b-location").value);
+  if (destLoc && destLoc.framework) select.value = destLoc.framework;
+  el("translate-dialog").showModal();
 }
 
 /* ---------- toast ---------- */
@@ -387,6 +632,7 @@ function renderRootsList() {
 
     const btn = document.createElement("button");
     btn.type = "button";
+    btn.className = "btn";
     btn.textContent = "Remove";
     btn.addEventListener("click", () => removeRoot(root));
     li.appendChild(btn);
@@ -411,6 +657,7 @@ async function refreshAfterRootsChange(body) {
 }
 
 async function addRoot(path) {
+  if (state.demo) { showRootsError("Demo mode — server not running."); return; }
   const resp = await fetchJSON("/api/roots", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -426,6 +673,7 @@ async function addRoot(path) {
 }
 
 async function removeRoot(path) {
+  if (state.demo) { showRootsError("Demo mode — server not running."); return; }
   const resp = await fetchJSON("/api/roots/remove", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -443,7 +691,7 @@ async function removeRoot(path) {
 
 function populateKindFilter() {
   const select = el("inventory-kind-filter");
-  if (select.options.length > 1) return; // already populated
+  if (select.options.length > 1) return;
   for (const kind of KINDS) {
     const opt = document.createElement("option");
     opt.value = kind;
@@ -453,6 +701,11 @@ function populateKindFilter() {
 }
 
 async function loadInventoryStatus() {
+  if (state.demo) {
+    state.groups = DEMO.status.groups;
+    renderInventoryTable();
+    return;
+  }
   const [stateResp, statusResp] = await Promise.all([
     fetchJSON("/api/state"),
     fetchJSON("/api/status"),
@@ -467,7 +720,6 @@ async function loadInventoryStatus() {
   state.groups = statusResp.body.groups;
   renderInventoryTable();
 
-  // Keep an open drawer in sync with the fresh scan (e.g. after an adopt).
   if (state.drawerGroup) {
     const refreshed = state.groups.find(
       (g) => g.kind === state.drawerGroup.kind && g.name === state.drawerGroup.name);
@@ -496,6 +748,7 @@ function renderInventoryTable() {
   driftBanner.hidden = true;
   tableEmpty.hidden = true;
   table.hidden = true;
+  el("inventory-drift-count").textContent = "";
 
   if (noRoots) {
     return;
@@ -507,10 +760,13 @@ function renderInventoryTable() {
   }
 
   table.hidden = false;
-  const anyDrift = groups.some((g) => !g.in_sync);
-  if (!anyDrift) {
+  const driftCount = groups.filter((g) => !g.in_sync).length;
+  if (driftCount === 0) {
     driftBanner.hidden = false;
     driftBanner.textContent = "No drift detected — all tracked assets are in sync.";
+  } else {
+    el("inventory-drift-count").textContent =
+      `${driftCount} group${driftCount === 1 ? " has" : "s have"} drift`;
   }
 
   const body = el("inventory-table-body");
@@ -619,6 +875,13 @@ function renderDrawerChips(group, activeContainer) {
 }
 
 async function loadAssetDetail(group, container) {
+  if (state.demo) {
+    state.drawerAsset = DEMO.asset;
+    renderDrawerContent(DEMO.asset);
+    renderDrawerHistory(DEMO.asset.history);
+    renderDrawerExport(DEMO.asset.export_preview);
+    return;
+  }
   const inst = group.instances.find((i) => i.container === container);
   const params = new URLSearchParams({ container, kind: group.kind, name: group.name });
   // Disambiguate same container/kind/name pairs that exist under different
@@ -697,7 +960,6 @@ function renderDrawerHistory(history) {
     cells.forEach((value, i) => {
       const td = document.createElement("td");
       td.textContent = value;
-      // Same LOSSY-highlight pattern as the plan dialog and export preview.
       if (i === cells.length - 1 && warningsText.includes("LOSSY")) {
         td.classList.add("lossy");
       }
@@ -759,6 +1021,7 @@ function renderDrawerExport(preview) {
 }
 
 async function adoptInstance(group, inst) {
+  if (state.demo) { showToast("Demo mode — nothing was written.", "ok"); return; }
   // Same framework-disambiguation as loadAssetDetail (see comment there) —
   // /api/adopt does its own container/kind/name lookup and can 404 the
   // same way without it.
@@ -796,6 +1059,10 @@ function switchTab(tab) {
   el("tab-inventory").classList.toggle("is-active", !isTransfer);
   el("panel-transfer").hidden = !isTransfer;
   el("panel-inventory").hidden = isTransfer;
+  el("crumb").textContent = isTransfer ? "Transfer" : "Inventory";
+  document.querySelectorAll(".rail-btn").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.tab === tab);
+  });
   if (isTransfer) {
     closeDetailDrawer();
   } else {
@@ -806,15 +1073,19 @@ function switchTab(tab) {
 /* ---------- wiring ---------- */
 
 function wireEvents() {
-  el("tab-transfer").addEventListener("click", () => switchTab("transfer"));
-  el("tab-inventory").addEventListener("click", () => switchTab("inventory"));
+  document.querySelectorAll(".tab-btn, .rail-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
 
   el("pane-a-location").addEventListener("change", () => {
     state.selected = null;
     updateActionState();
     renderTree("a");
   });
-  el("pane-b-location").addEventListener("change", () => renderTree("b"));
+  el("pane-b-location").addEventListener("change", () => {
+    renderTree("b");
+    updateStatusBars();
+  });
 
   el("notices-badge").addEventListener("click", () => el("notices-dialog").showModal());
 
@@ -827,34 +1098,15 @@ function wireEvents() {
     if (path) addRoot(path);
   });
 
-  el("action-copy").addEventListener("click", () => {
-    const body = buildPlanBody("copy");
-    if (body !== null) runPlan(body);
-  });
-  el("action-move").addEventListener("click", () => {
-    const body = buildPlanBody("move");
-    if (body !== null) runPlan(body);
-  });
-  el("action-translate").addEventListener("click", () => {
-    const wrap = el("translate-target-wrap");
-    const select = el("translate-target");
-    if (wrap.hidden) {
-      select.innerHTML = "";
-      for (const fw of FRAMEWORKS) {
-        const opt = document.createElement("option");
-        opt.value = fw;
-        opt.textContent = fw;
-        select.appendChild(opt);
-      }
-      // A per-framework global destination already names the target — the
-      // API refuses a mismatch, so preselect the matching framework.
-      const destLoc = locationByKey(el("pane-b-location").value);
-      if (destLoc && destLoc.framework) select.value = destLoc.framework;
-      wrap.hidden = false;
-      select.focus();
-      return;
-    }
-    const body = buildPlanBody("translate", select.value);
+  // all Copy/Move/Translate surfaces (action column, F-key bar, plan tray)
+  document.querySelectorAll("[data-action='copy']").forEach((b) => b.addEventListener("click", actionCopy));
+  document.querySelectorAll("[data-action='move']").forEach((b) => b.addEventListener("click", actionMove));
+  document.querySelectorAll("[data-action='translate']").forEach((b) => b.addEventListener("click", actionTranslate));
+
+  el("translate-cancel").addEventListener("click", () => el("translate-dialog").close());
+  el("translate-continue").addEventListener("click", () => {
+    el("translate-dialog").close();
+    const body = buildPlanBody("translate", el("translate-target").value);
     if (body !== null) runPlan(body);
   });
 
@@ -866,9 +1118,22 @@ function wireEvents() {
 
   el("inventory-kind-filter").addEventListener("change", renderInventoryTable);
   el("detail-drawer-close").addEventListener("click", closeDetailDrawer);
+
+  // commander F-key shortcuts (only while the commander theme is active)
+  document.addEventListener("keydown", (e) => {
+    if (currentTheme() !== "commander") return;
+    if (document.querySelector("dialog[open]")) return;
+    const map = { F5: actionCopy, F6: actionMove, F7: actionTranslate };
+    if (map[e.key]) {
+      e.preventDefault();
+      map[e.key]();
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  initTheme();
   wireEvents();
+  switchTab("transfer");
   loadAll();
 });

@@ -7,55 +7,111 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+
+<aside id="rail" aria-label="Views">
+  <div class="rail-logo">a</div>
+  <button type="button" class="rail-btn" data-tab="transfer" title="Transfer">⇆</button>
+  <button type="button" class="rail-btn" data-tab="inventory" title="Inventory">▤</button>
+</aside>
+
+<div class="shell">
 <header class="app-header">
-  <h1>assetdeck</h1>
+  <div class="brand">
+    <span class="logo" aria-hidden="true">a</span>
+    <h1>assetdeck</h1>
+    <span id="crumb" class="crumb"></span>
+  </div>
   <nav class="tabs" role="tablist" aria-label="Views">
     <button type="button" role="tab" id="tab-transfer" aria-controls="panel-transfer"
-            aria-selected="true" class="tab-btn is-active">Transfer</button>
+            aria-selected="true" class="tab-btn is-active" data-tab="transfer">Transfer</button>
     <button type="button" role="tab" id="tab-inventory" aria-controls="panel-inventory"
-            aria-selected="false" class="tab-btn">Inventory</button>
+            aria-selected="false" class="tab-btn" data-tab="inventory">Inventory</button>
   </nav>
-  <button type="button" id="roots-open" class="roots-open">Folders</button>
-  <button type="button" id="notices-badge" class="notices-badge" hidden>
-    <span id="notices-count">0</span> notices
-  </button>
+  <div class="header-right">
+    <span id="demo-chip" class="demo-chip" hidden title="The assetdeck server is not reachable — showing sample data.">demo data</span>
+    <button type="button" id="notices-badge" class="notices-badge" hidden>
+      <span id="notices-count">0</span> notices
+    </button>
+    <button type="button" id="roots-open" class="btn">Folders</button>
+    <label class="theme-picker">
+      <span class="visually-hidden">Theme</span>
+      <select id="theme-select" title="Theme">
+        <option value="system">System theme</option>
+        <option value="terminal">Terminal</option>
+        <option value="utility">Utility</option>
+        <option value="commander">Commander</option>
+        <option value="workbench">Workbench</option>
+      </select>
+    </label>
+  </div>
 </header>
 
 <main>
-  <section id="panel-transfer" role="tabpanel" aria-labelledby="tab-transfer" class="transfer-view">
-    <div class="pane" id="pane-a" data-pane="a">
-      <h2>Source</h2>
-      <label for="pane-a-location">Location</label>
-      <select id="pane-a-location"></select>
-      <div id="pane-a-tree" class="asset-tree" aria-label="Source assets"></div>
-    </div>
-
-    <div class="transfer-actions">
-      <button type="button" id="action-copy" disabled>Copy &rarr;</button>
-      <button type="button" id="action-move" disabled>Move &rarr;</button>
-      <button type="button" id="action-translate" disabled>Translate &rarr;</button>
-      <div id="translate-target-wrap" hidden>
-        <label for="translate-target">Target framework</label>
-        <select id="translate-target"></select>
-        <p class="hint">Choose a framework, then click Translate again.</p>
+  <section id="panel-transfer" role="tabpanel" aria-labelledby="tab-transfer">
+    <div class="transfer-view">
+      <div class="pane" id="pane-a" data-pane="a">
+        <div class="pane-hd">
+          <span class="pane-label">Source</span>
+          <select id="pane-a-location" aria-label="Source location"></select>
+        </div>
+        <div class="col-hd" aria-hidden="true"><span>NAME</span><span>FW</span><span class="right">HASH</span></div>
+        <div id="pane-a-tree" class="asset-tree" aria-label="Source assets"></div>
       </div>
-      <p id="selection-summary" class="selection-summary">No asset selected.</p>
+
+      <div class="transfer-actions">
+        <button type="button" class="btn primary" data-action="copy" disabled>Copy →</button>
+        <button type="button" class="btn" data-action="move" disabled>Move →</button>
+        <button type="button" class="btn" data-action="translate" disabled>Translate →</button>
+        <div class="sel-card">
+          <span class="sel-cap">Selected</span>
+          <span class="sel-name" data-sel-name>No asset selected</span>
+          <span class="sel-meta" data-sel-meta></span>
+        </div>
+      </div>
+
+      <div class="arrow-col" aria-hidden="true">→</div>
+
+      <div class="pane" id="pane-b" data-pane="b">
+        <div class="pane-hd">
+          <span class="pane-label">Destination</span>
+          <select id="pane-b-location" aria-label="Destination location"></select>
+        </div>
+        <div class="col-hd" aria-hidden="true"><span>NAME</span><span>FW</span><span class="right">HASH</span></div>
+        <div id="pane-b-tree" class="asset-tree" aria-label="Destination assets"></div>
+      </div>
     </div>
 
-    <div class="pane" id="pane-b" data-pane="b">
-      <h2>Destination</h2>
-      <label for="pane-b-location">Location</label>
-      <select id="pane-b-location"></select>
-      <div id="pane-b-tree" class="asset-tree" aria-label="Destination assets"></div>
+    <div id="status-line">
+      <span id="status-counts"></span>
+      <span id="status-sel" class="status-sel"></span>
+      <span id="status-scan" class="status-scan"></span>
+    </div>
+
+    <div id="fkey-bar">
+      <button type="button" class="fkey" data-action="copy"><b>F5</b> copy</button>
+      <button type="button" class="fkey" data-action="move"><b>F6</b> move</button>
+      <button type="button" class="fkey" data-action="translate"><b>F7</b> translate</button>
+      <span id="fkey-scan" class="fkey-scan"></span>
+    </div>
+
+    <div id="plan-tray">
+      <div class="tray-text">
+        <span class="tray-line"><span data-sel-name>No asset selected</span> <span class="tray-meta" data-sel-meta></span> → <span id="tray-dest"></span></span>
+        <span class="tray-hint">Every action previews its exact file operations before writing.</span>
+      </div>
+      <button type="button" class="btn" data-action="move" disabled>Move</button>
+      <button type="button" class="btn" data-action="translate" disabled>Translate</button>
+      <button type="button" class="btn primary" data-action="copy" disabled>Preview copy →</button>
     </div>
   </section>
 
-  <section id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory" class="inventory-view" hidden>
+  <section id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory" hidden>
     <div class="inventory-toolbar">
       <label for="inventory-kind-filter">Kind</label>
       <select id="inventory-kind-filter">
         <option value="">All kinds</option>
       </select>
+      <span id="inventory-drift-count" class="drift-count"></span>
     </div>
 
     <div id="inventory-roots-empty" class="empty-state" hidden>
@@ -74,11 +130,12 @@
     </table>
   </section>
 </main>
+</div>
 
 <aside id="detail-drawer" class="detail-drawer" hidden aria-label="Asset detail">
   <div class="detail-drawer-header">
     <h2 id="detail-drawer-title"></h2>
-    <button type="button" id="detail-drawer-close">Close</button>
+    <button type="button" id="detail-drawer-close" class="btn">Close</button>
   </div>
   <p id="detail-drawer-sync"></p>
 
@@ -108,28 +165,39 @@
   <ul id="roots-list" class="roots-list"></ul>
   <p id="roots-list-empty" class="empty-state" hidden>No folders configured yet.</p>
   <form id="roots-add-form" class="roots-add-form">
-    <label for="roots-add-path">Folder path</label>
+    <label for="roots-add-path" class="visually-hidden">Folder path</label>
     <input type="text" id="roots-add-path" placeholder="/home/me/github" required>
-    <button type="submit" id="roots-add-submit">Add</button>
+    <button type="submit" id="roots-add-submit" class="btn primary">Add</button>
   </form>
   <p id="roots-error" class="roots-error" role="alert" hidden></p>
   <div class="dialog-buttons">
-    <button type="button" id="roots-close">Close</button>
+    <button type="button" id="roots-close" class="btn">Close</button>
   </div>
 </dialog>
 
 <dialog id="notices-dialog">
   <h2>Scan notices</h2>
   <ul id="notices-list"></ul>
-  <form method="dialog"><button type="submit">Close</button></form>
+  <form method="dialog" class="dialog-buttons"><button type="submit" class="btn">Close</button></form>
+</dialog>
+
+<dialog id="translate-dialog">
+  <h2>Translate to…</h2>
+  <p class="hint">Deterministic, best-effort conversion. You review the plan before anything is written.</p>
+  <label for="translate-target" class="visually-hidden">Target framework</label>
+  <select id="translate-target"></select>
+  <div class="dialog-buttons">
+    <button type="button" id="translate-cancel" class="btn">Cancel</button>
+    <button type="button" id="translate-continue" class="btn primary">Continue →</button>
+  </div>
 </dialog>
 
 <dialog id="plan-dialog">
   <h2 id="plan-dialog-title">Confirm action</h2>
   <div id="plan-dialog-body"></div>
   <div class="dialog-buttons">
-    <button type="button" id="plan-cancel">Cancel</button>
-    <button type="button" id="plan-confirm">Confirm</button>
+    <button type="button" id="plan-cancel" class="btn">Cancel</button>
+    <button type="button" id="plan-confirm" class="btn primary">Confirm</button>
   </div>
 </dialog>
 
@@ -137,8 +205,8 @@
   <h2>Plan is stale</h2>
   <p>The source or destination changed since this plan was built. Rebuild it to see the current effect.</p>
   <div class="dialog-buttons">
-    <button type="button" id="stale-cancel">Cancel</button>
-    <button type="button" id="stale-rebuild">Rebuild</button>
+    <button type="button" id="stale-cancel" class="btn">Cancel</button>
+    <button type="button" id="stale-rebuild" class="btn primary">Rebuild</button>
   </div>
 </dialog>
 
