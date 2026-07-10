@@ -205,7 +205,8 @@ number when dropping a field:
 
 1. Kiro steering inclusion modes (`fileMatch`/`manual`/`auto`) → CLAUDE.md /
    AGENTS.md (no inclusion semantics).
-2. Codex `PreCompact`/`PostCompact` hook events → claude / kiro-* (no equivalent).
+2. Codex `PermissionRequest`/`PostCompact` hook events → claude / kiro-* (no
+   equivalent).
 3. Kiro `PreTaskExec`/`PostTaskExec` hook events (spec task lifecycle) → others.
 4. Agent `tools:` grammar mismatches (Claude tool names vs Kiro categories
    `read/write/shell/web/spec` vs Codex per-agent config keys).
@@ -216,12 +217,14 @@ number when dropping a field:
 7. Command → kiro-ide: no native command kind at all.
 8. kiro-cli agent fields with no counterpart anywhere: `resources`
    (`file://`/`skill://`/knowledge bases), `toolAliases`, `keyboardShortcut`,
-   `welcomeMessage`.
+   `welcomeMessage`; also: hook attachment — kiro-cli hooks live inside agent
+   JSON, so standalone hook writes to kiro-cli are refused (tagged LOSSY-8).
 9. Codex agent per-agent config keys (`model_reasoning_effort`, `sandbox_mode`,
    embedded `mcp_servers`) → claude / kiro-ide frontmatter.
 10. Codex `AGENTS.override.md` and nested-directory AGENTS.md semantics → claude
     (single CLAUDE.md convention; Claude's own nested-memory support differs).
-11. Hook `commandWindows` (Codex) → frameworks with a single `command` field.
+11. Hook `commandWindows` (Codex) → frameworks with a single `command` field
+    (implemented: dropped with note, tagged LOSSY-11).
 12. Claude `settings.json` non-hook content (permissions, env) — visible in
     inventory as context for hook surgery but has translation targets only where
     equivalents exist (tracked for a future `permissions` kind).
