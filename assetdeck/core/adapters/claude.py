@@ -151,9 +151,13 @@ class ClaudeAdapter(Adapter):
         if kind is AssetKind.SKILL:
             return base / "skills" / name
         if kind is AssetKind.AGENT:
-            return base / "agents" / Path(*name.split("/")).with_suffix(".md")
+            parts = name.split("/")
+            parts[-1] += ".md"
+            return base / "agents" / Path(*parts)
         if kind is AssetKind.COMMAND:
-            return base / "commands" / Path(*name.split("/")).with_suffix(".md")
+            parts = name.split("/")
+            parts[-1] += ".md"
+            return base / "commands" / Path(*parts)
         if kind is AssetKind.CONTEXT and name == "CLAUDE.md":
             root = base if container.is_global else container.repo_path
             return root / "CLAUDE.md"

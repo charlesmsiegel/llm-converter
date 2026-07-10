@@ -22,6 +22,15 @@ def test_claude_dest_paths(tmp_path):
     assert a.dest_path(AssetKind.CONTEXT, "CLAUDE.md", g) == tmp_path / "home" / ".claude" / "CLAUDE.md"
 
 
+def test_claude_dotted_names_append_not_replace(tmp_path):
+    a = ClaudeAdapter(home=tmp_path / "home")
+    repo = Container.repo(tmp_path / "r")
+    base = (tmp_path / "r").resolve() / ".claude"
+    assert a.dest_path(AssetKind.AGENT, "v1.2", repo) == base / "agents" / "v1.2.md"
+    assert a.dest_path(AssetKind.COMMAND, "sub/foo.bar", repo) == \
+        base / "commands" / "sub" / "foo.bar.md"
+
+
 def test_kiro_dest_paths(tmp_path):
     repo = Container.repo(tmp_path / "r")
     base = (tmp_path / "r").resolve() / ".kiro"
