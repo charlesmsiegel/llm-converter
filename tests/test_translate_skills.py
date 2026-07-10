@@ -49,3 +49,20 @@ def test_kiro_reader_accepts_shared_instance(tmp_path):
     ir = to_ir(inst)
     assert ir.name == "port-me"
     assert ir.source_framework in ("kiro-ide", "kiro-cli")
+
+
+def test_name_rewrite_preserves_every_other_byte(tmp_path):
+    inst = make_skill_instance(tmp_path)
+    original = (
+        b"---\n"
+        b"name: wrong-name\n"
+        b"# keep this comment\n"
+        b"version: 1.10\n"
+        b"tags: [a, b]\n"
+        b"description: d\n"
+        b"---\nBody stays.\n")
+    (inst.path / "SKILL.md").write_bytes(original)
+    ws = from_ir(to_ir(inst), Framework.KIRO_IDE, Container.repo(tmp_path / "dst"))
+    dest = (tmp_path / "dst").resolve() / ".kiro" / "skills" / "port-me" / "SKILL.md"
+    expected = original.replace(b"name: wrong-name", b"name: port-me")
+    assert ws.files[dest] == expected

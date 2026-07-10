@@ -3,6 +3,7 @@ standard). Cross-framework skill translation ≈ copying the folder to the
 target's path, with Kiro's folder-name==frontmatter-name rule enforced."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from assetdeck.core.adapters.claude import ClaudeAdapter
@@ -12,8 +13,6 @@ from assetdeck.core.frontmatter import FrontmatterError, parse_frontmatter
 from assetdeck.core.ir import SkillIR, TranslationError, WriteSet
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 from assetdeck.core.translate import register_reader, register_writer
-
-import yaml
 
 
 def _read(instance: AssetInstance, home: Path | None) -> SkillIR:
@@ -33,6 +32,9 @@ def _read(instance: AssetInstance, home: Path | None) -> SkillIR:
         description=str(meta.get("description", "")),
         files=files,
         source_framework=sorted(instance.frameworks)[0].value)
+
+
+_NAME_LINE = re.compile(r"^name:.*$", re.MULTILINE)
 
 
 def _adapter_for(target: Framework, home: Path | None):
@@ -60,15 +62,20 @@ def _write(target: Framework):
 
 
 def _enforce_name(skill_md: bytes, folder_name: str, ws: WriteSet) -> bytes:
-    meta, body = parse_frontmatter(skill_md.decode("utf-8"))
+    text = skill_md.decode("utf-8")
+    meta, _ = parse_frontmatter(text)
     if meta.get("name") == folder_name:
         return skill_md
-    meta["name"] = folder_name
+    fence_end = text.index("---", 3)          # start of closing fence
+    head, tail = text[:fence_end], text[fence_end:]
+    if _NAME_LINE.search(head):
+        head = _NAME_LINE.sub(f"name: {folder_name}", head, count=1)
+    else:
+        head = head.rstrip("\n") + f"\nname: {folder_name}\n"
     ws.report.add("transformed",
                   f"SKILL.md frontmatter name rewritten to '{folder_name}' "
                   "(kiro requires folder name == frontmatter name)")
-    fm = yaml.safe_dump(meta, sort_keys=False).strip()
-    return f"---\n{fm}\n---\n{body}".encode("utf-8")
+    return (head + tail).encode("utf-8")
 
 
 for _fw in (Framework.CLAUDE, Framework.KIRO_IDE, Framework.KIRO_CLI,
