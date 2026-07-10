@@ -417,6 +417,8 @@ function renderInventoryTable() {
 
 function renderInventoryRow(group) {
   const tr = document.createElement("tr");
+  tr.setAttribute("tabindex", "0");
+  tr.setAttribute("role", "button");
 
   const kindTd = document.createElement("td");
   kindTd.textContent = group.kind;
@@ -448,6 +450,12 @@ function renderInventoryRow(group) {
 
   const firstContainer = group.instances[0] ? group.instances[0].container : null;
   tr.addEventListener("click", () => openDetailDrawer(group, firstContainer));
+  tr.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      if (e.key === " ") e.preventDefault();
+      openDetailDrawer(group, firstContainer);
+    }
+  });
   return tr;
 }
 
@@ -665,7 +673,9 @@ function switchTab(tab) {
   el("tab-inventory").classList.toggle("is-active", !isTransfer);
   el("panel-transfer").hidden = !isTransfer;
   el("panel-inventory").hidden = isTransfer;
-  if (!isTransfer) {
+  if (isTransfer) {
+    closeDetailDrawer();
+  } else {
     loadInventoryStatus();
   }
 }
