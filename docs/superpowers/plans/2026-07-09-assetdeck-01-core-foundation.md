@@ -308,7 +308,10 @@ def hash_file(path: Path) -> str:
 
 def hash_dir(path: Path) -> str:
     h = hashlib.sha256()
-    for f in sorted(p for p in path.rglob("*") if p.is_file()):
+    files = (p for p in path.rglob("*") if p.is_file())
+    # sort by POSIX relative path string, NOT Path objects — Path ordering is
+    # case-insensitive on Windows, which would make hashes platform-dependent
+    for f in sorted(files, key=lambda p: p.relative_to(path).as_posix()):
         rel = f.relative_to(path).as_posix()
         h.update(rel.encode())
         h.update(b"\0")
@@ -1261,6 +1264,45 @@ git commit -m "feat: assetdeck ls and roots CLI over the scanner"
 ```
 
 ---
+
+## Plan errata (found during execution)
+
+- Task 2 sample code originally sorted `Path` objects in `hash_dir`; corrected
+  inline above to sort by POSIX relative-path strings (Windows `Path` ordering
+  is case-insensitive).
+- Task 4 sample code as written violates the scan-resilience constraint
+  (uncaught `OSError` on unreadable dirs) and has the same `Path`-ordering bug.
+  The implementation (commit `3a6a820`) wraps each discovery helper's reads in
+  `try/except OSError → notice` and sorts with explicit string keys; treat the
+  implementation, not the sample code above, as the reference for Plan 2's
+  adapters.
+- Task 5 sample `_read_json` missed the OSError→notice convention; fixed in
+  commit `0d1e682`.
+- Task 6 sample `load_settings` let non-dict JSON leak `AttributeError` and
+  silently mis-parsed string `roots`; replaced with explicit shape validation
+  in commit `50b4353`.
+- Task 7's `_REPO_MARKERS` module constant put Claude knowledge (`.claude`,
+  `CLAUDE.md`) in the scanner, violating the adapters-own-framework-knowledge
+  invariant. Relocated (commit `5f8862f`): `Adapter.repo_markers` class
+  attribute, scanner computes `{".git"} ∪ adapters' markers`. Plan 2 adapters
+  declare their own markers.
+- Task 4's "Consumes" list claims the adapter uses `frontmatter.py`; it does
+  not (names come from folders/files). The module is dead code until Plan 4.
+- Whole-branch review additions: scan-root dedup in CLI and scanner
+  (`e53af83`); per-entry error granularity in adapter discovery (`8157394`).
+
+## Carry-forwards for later plans
+
+- **Plan 2:** use the implemented Claude adapter (not this plan's sample code)
+  as the template — per-entry OSError granularity, string sort keys,
+  `repo_markers` declaration.
+- **Plan 4:** `parse_frontmatter` raises on an unclosed leading `---` fence;
+  IR importers must catch `FrontmatterError` into notices (real markdown can
+  open with a horizontal rule). Malformed skill frontmatter currently yields
+  no notice — importers should add one.
+- **Plan 5:** make `save_settings` atomic (temp file + rename) once the web
+  server becomes a second writer; consider including offending values in
+  `SettingsError` messages.
 
 ## Plan 1 exit criteria
 
