@@ -83,3 +83,16 @@ def test_toml_upsert_skeleton_when_original_none():
 def test_toml_upsert_malformed_toml_raises():
     with pytest.raises(SurgeryError):
         toml_upsert(b"this is not [[[ valid toml", ["mcp_servers"], "github", {"command": "npx"})
+
+
+def test_invalid_encoding_raises_surgery_error():
+    with pytest.raises(SurgeryError):
+        json_upsert(b'{"a": "caf\xc3', ["a"], "b", {})
+
+
+def test_json_upsert_replacing_key_preserves_sibling_order():
+    original = b'{\n  "mcpServers": {\n    "a": {"command": "x"},\n    "b": {"command": "old"},\n    "c": {"command": "z"}\n  }\n}\n'
+    out = json_upsert(original, ["mcpServers"], "b", {"command": "new"})
+    keys_order = out.index(b'"a"') < out.index(b'"b"') < out.index(b'"c"')
+    assert keys_order
+    assert b'"new"' in out and b'"old"' not in out

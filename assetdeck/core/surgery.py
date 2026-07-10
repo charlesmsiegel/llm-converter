@@ -25,7 +25,7 @@ def _load_json_doc(original: bytes | None) -> dict:
         return {}
     try:
         doc = json.loads(original)
-    except json.JSONDecodeError as e:
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
         raise SurgeryError(f"malformed JSON: {e}") from e
     if not isinstance(doc, dict):
         raise SurgeryError("top-level JSON value is not an object")
