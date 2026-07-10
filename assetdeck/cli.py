@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     cp_p.add_argument("name")
     cp_p.add_argument("--from", required=True, dest="src")
     cp_p.add_argument("--to", required=True)
-    cp_p.add_argument("--framework", default=None)
+    cp_p.add_argument("--framework", choices=[f.value for f in Framework], default=None)
     cp_p.add_argument("--move", action="store_true")
     cp_p.add_argument("--yes", action="store_true")
 
@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     adopt_p.add_argument("kind", choices=kinds)
     adopt_p.add_argument("name")
     adopt_p.add_argument("--at", required=True)
-    adopt_p.add_argument("--framework", default=None)
+    adopt_p.add_argument("--framework", choices=[f.value for f in Framework], default=None)
 
     args = parser.parse_args(argv)
     try:

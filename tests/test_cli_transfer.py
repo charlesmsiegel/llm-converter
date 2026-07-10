@@ -1,3 +1,5 @@
+import pytest
+
 from assetdeck.cli import main
 from assetdeck.core.provenance import ProvenanceStore
 from assetdeck.core.settings import Settings, save_settings
@@ -51,6 +53,15 @@ def test_cp_unknown_source_errors(tmp_path, capsys):
                "--from", str(root / "src-repo"), "--to", str(root / "dst-repo")])
     assert rc == 2
     assert "no matching asset" in capsys.readouterr().err
+
+
+def test_cp_invalid_framework_rejected(tmp_path):
+    root = seed(tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        main(["--home", str(tmp_path), "cp", "skill", "port-me",
+              "--from", str(root / "src-repo"), "--to", str(root / "dst-repo"),
+              "--framework", "nonsense"])
+    assert exc.value.code == 2
 
 
 def test_adopt_then_status_shows_unchanged(tmp_path, capsys):
