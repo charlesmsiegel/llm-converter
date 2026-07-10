@@ -125,3 +125,20 @@ Suite after: ~202. Commit: `feat: embedded kinds flow through translate cli`.
 - MCP and hooks translate across frameworks with fragment-level round-trip identity, LOSSY-tagged drops, and config files that keep their unrelated content (TOML comments included) byte-intact.
 - Codex trust-gate warnings appear on cp and translate plans targeting `.codex/` / hooks.
 - kiro-cli hook writes refused with LOSSY-8; unmappable events refused with LOSSY-2/3.
+
+## Plan errata & follow-ups (from execution)
+
+- Fixed during execution: encoding errors wrapped as SurgeryError; same-fw kiro
+  hook fragment identity (no name injection); legacy kiro hook round-trip emits
+  a valid `.kiro.hook`; refusals surface cleanly (SurgeryError/ConvertError
+  caught); non-UTF-8 JSON refused; dropped-field notes (LOSSY-11 for
+  commandWindows); settings.local.json promotion note; slug trailing-dash trim;
+  degenerate handlers skipped.
+- **Plan 6 blockers:** verify-before-replace in execute_writes (stale-read
+  clobber window on live configs widens with GUI plan→confirm latency); sqlite
+  check_same_thread strategy; atomic save_settings; surface scan notices in the
+  status/GUI views; Container.label basename collisions in UI.
+- **Backlog:** assetdeck-{slug} collision uniquification; multi-handler kiro
+  writes track only first entry's provenance; kiro-cli-sourced bare-handler
+  fragments pass through raw toward claude/codex without dropped-key audit;
+  claude-source non-canonical events mislabeled LOSSY-2.
