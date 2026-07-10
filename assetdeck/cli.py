@@ -132,6 +132,22 @@ def _cmd_cp(args) -> int:
     return 0
 
 
+def _writes_only_the_source_file(ws, source) -> bool:
+    """Mirrors build_plan's same-file refusal for the IR path: true when
+    every destination path a translation wants to write collapses onto the
+    source's own path -- the single dest file equals source.path for the
+    file-shaped kinds, or (for a skill's multi-file WriteSet, since skill
+    translation never renames) every dest file lands inside source.path
+    when source.path is itself a directory."""
+    if not ws.files:
+        return False
+    src = source.path.resolve()
+    if src.is_dir():
+        return all(p.resolve() == src or src in p.resolve().parents
+                  for p in ws.files)
+    return all(p.resolve() == src for p in ws.files)
+
+
 def _cmd_translate(args) -> int:
     src_container = _container(args.src, args.home)
     matches = _find_instance(args, args.kind, args.name, src_container)
@@ -154,6 +170,10 @@ def _cmd_translate(args) -> int:
                      home=args.home)
     except TranslationError as e:
         print(f"error: {e}", file=sys.stderr)
+        return 2
+    if _writes_only_the_source_file(ws, source):
+        print("error: source and destination are the same file",
+              file=sys.stderr)
         return 2
     for line in ws.report.lines():
         print(f"note: {line}")

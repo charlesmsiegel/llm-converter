@@ -55,6 +55,18 @@ def test_translate_refusal_exits_2(tmp_path, capsys):
     assert "LOSSY-7" in capsys.readouterr().err
 
 
+def test_translate_same_file_refused(tmp_path, capsys):
+    root = seed(tmp_path)
+    rc = main(["--home", str(tmp_path), "translate", "skill", "port-me",
+               "--from", str(root / "src-repo"), "--to", str(root / "src-repo"),
+               "--to-framework", "claude"])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "same file" in err
+    # refusal happens before any plan is printed
+    assert "write:" not in err
+
+
 def test_translate_then_status_shows_unchanged_not_untracked(tmp_path, capsys):
     root = seed(tmp_path)
     rc = main(["--home", str(tmp_path), "translate", "skill", "port-me",
