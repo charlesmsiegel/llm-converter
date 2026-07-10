@@ -97,3 +97,66 @@ def test_failed_move_keeps_source(tmp_path, monkeypatch):
     assert not result.ok
     assert (tmp_path / "a" / ".claude" / "skills" / "my-skill" / "SKILL.md").is_file()
     assert not (dest_repo / ".claude" / "skills" / "my-skill").exists()
+
+
+def test_failure_rolls_back_nested_overwrite(tmp_path, monkeypatch):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    old = dest_repo / ".claude" / "skills" / "my-skill"
+    (old / "scripts" / "deep").mkdir(parents=True)
+    (old / "SKILL.md").write_text("precious\n")
+    (old / "scripts" / "deep" / "run.py").write_text("print('hi')\n")
+    plan = build_plan(src, Container.repo(dest_repo))
+
+    import shutil
+
+    real_copytree = shutil.copytree
+
+    def explode(src_arg, dst_arg, *a, **kw):
+        if "rollback" in str(dst_arg):
+            return real_copytree(src_arg, dst_arg, *a, **kw)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(shutil, "copytree", explode)
+    result = execute_plan(plan)
+    assert not result.ok
+    assert (old / "SKILL.md").read_text() == "precious\n"
+    assert (old / "scripts" / "deep" / "run.py").read_text() == "print('hi')\n"
+
+
+def test_double_fault_returns_result_not_exception(tmp_path, monkeypatch):
+    """Main copy fails, then rollback's own restore step fails too. The
+    caller must still get an ExecutionResult(ok=False) — never an uncaught
+    exception — with both failures reported."""
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    old = dest_repo / ".claude" / "skills" / "my-skill"
+    old.mkdir(parents=True)
+    (old / "SKILL.md").write_text("precious\n")
+    plan = build_plan(src, Container.repo(dest_repo))
+
+    import shutil
+
+    real_copytree = shutil.copytree
+
+    def explode_copytree(src_arg, dst_arg, **kw):
+        # Backup creation copies into the rollback temp dir and must succeed
+        # so there is a backup to restore; the main copy into the real
+        # destination is the injected failure.
+        if "rollback" in str(dst_arg):
+            return real_copytree(src_arg, dst_arg, **kw)
+        raise OSError("disk full")
+
+    def explode_copy2(src_arg, dst_arg, **kw):
+        # Only reached while rollback restores backed-up files into the
+        # original tree; nothing else in the success path uses copy2 for a
+        # directory-shaped asset like this one.
+        raise OSError("cannot restore during rollback")
+
+    monkeypatch.setattr(shutil, "copytree", explode_copytree)
+    monkeypatch.setattr(shutil, "copy2", explode_copy2)
+
+    result = execute_plan(plan)  # must not raise
+    assert not result.ok
+    assert "disk full" in result.error
+    assert "ROLLBACK INCOMPLETE" in result.error

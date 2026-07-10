@@ -131,27 +131,37 @@ def execute_plan(plan: TransferPlan, store: ProvenanceStore | None = None,
                     action.src_path.unlink()
                 result.performed.append(f"removed source: {action.src_path}")
     except OSError as e:
+        rollback_errors: list[str] = []
         for dest in created:
-            if dest.exists():
-                _force_remove(dest)
+            try:
+                if dest.exists():
+                    _force_remove(dest)
+            except OSError as re:
+                rollback_errors.append(f"could not remove {dest}: {re}")
         for original, backup in backups:
-            # Restore backup without shutil.copytree (may be the failure being
-            # rolled back).
-            if backup.is_file():
-                original.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(backup, original)
-            else:
-                if original.exists():
-                    _force_remove(original)
-                original.parent.mkdir(parents=True, exist_ok=True)
-                original.mkdir()
-                for root, dirs, files in os.walk(backup):
-                    rel_root = Path(root).relative_to(backup)
-                    dest_dir = original / rel_root
-                    dest_dir.mkdir(exist_ok=True)
-                    for f in files:
-                        shutil.copy2(Path(root) / f, dest_dir / f)
-        return ExecutionResult(ok=False, error=str(e), performed=result.performed)
+            try:
+                # Restore backup without shutil.copytree (may be the failure
+                # being rolled back).
+                if backup.is_file():
+                    original.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(backup, original)
+                else:
+                    if original.exists():
+                        _force_remove(original)
+                    original.parent.mkdir(parents=True, exist_ok=True)
+                    original.mkdir()
+                    for root, dirs, files in os.walk(backup):
+                        rel_root = Path(root).relative_to(backup)
+                        dest_dir = original / rel_root
+                        dest_dir.mkdir(exist_ok=True)
+                        for f in files:
+                            shutil.copy2(Path(root) / f, dest_dir / f)
+            except OSError as re:
+                rollback_errors.append(f"could not restore {original}: {re}")
+        error = str(e)
+        if rollback_errors:
+            error += " | ROLLBACK INCOMPLETE: " + "; ".join(rollback_errors)
+        return ExecutionResult(ok=False, error=error, performed=result.performed)
     finally:
         _force_remove(backup_root)
 
