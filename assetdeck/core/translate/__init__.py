@@ -54,3 +54,4 @@ def _ir_kind(ir) -> AssetKind:
 
 from assetdeck.core.translate import skills as _skills  # noqa: E402,F401  (registration)
 from assetdeck.core.translate import context as _context  # noqa: E402,F401  (registration)
+from assetdeck.core.translate import commands as _commands  # noqa: E402,F401  (registration)
