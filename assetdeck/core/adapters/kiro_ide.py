@@ -95,3 +95,9 @@ class KiroIdeAdapter(Adapter):
             result.instances.append(self._instance(
                 AssetKind.HOOK, f"{f.name}:{label or i}", container, f,
                 hash_json_fragment(hook)))
+
+    def dest_path(self, kind: AssetKind, name: str,
+                  container: Container) -> Path | None:
+        if kind is AssetKind.AGENT:
+            return self._base_dir(container) / "agents" / f"{name}.md"
+        return None

@@ -144,3 +144,17 @@ class ClaudeAdapter(Adapter):
             result.instances.append(self._instance(
                 AssetKind.MCP_SERVER, server_id, container,
                 path, hash_json_fragment(cfg)))
+
+    def dest_path(self, kind: AssetKind, name: str,
+                  container: Container) -> Path | None:
+        base = self._base_dir(container)
+        if kind is AssetKind.SKILL:
+            return base / "skills" / name
+        if kind is AssetKind.AGENT:
+            return base / "agents" / Path(*name.split("/")).with_suffix(".md")
+        if kind is AssetKind.COMMAND:
+            return base / "commands" / Path(*name.split("/")).with_suffix(".md")
+        if kind is AssetKind.CONTEXT and name == "CLAUDE.md":
+            root = base if container.is_global else container.repo_path
+            return root / "CLAUDE.md"
+        return None

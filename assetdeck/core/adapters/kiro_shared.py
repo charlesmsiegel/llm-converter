@@ -106,3 +106,12 @@ class KiroSharedAdapter(Adapter):
             result.instances.append(self._instance(
                 AssetKind.MCP_SERVER, server_id, container, mcp_path,
                 hash_json_fragment(cfg)))
+
+    def dest_path(self, kind: AssetKind, name: str,
+                  container: Container) -> Path | None:
+        base = self._base_dir(container)
+        if kind is AssetKind.SKILL:
+            return base / "skills" / name
+        if kind is AssetKind.CONTEXT and name.startswith("steering/"):
+            return base / "steering" / name.removeprefix("steering/")
+        return None

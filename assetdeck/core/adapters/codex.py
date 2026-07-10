@@ -165,3 +165,23 @@ class CodexAdapter(Adapter):
                 result.instances.append(self._instance(
                     AssetKind.HOOK, f"{hooks_path.name}:{event}[{i}]", container,
                     hooks_path, hash_json_fragment(entry)))
+
+    def dest_path(self, kind: AssetKind, name: str,
+                  container: Container) -> Path | None:
+        if container.is_global:
+            agents_skills = self._home / ".agents" / "skills"
+            codex = self._home / ".codex"
+            ctx_root = codex
+        else:
+            agents_skills = container.repo_path / ".agents" / "skills"
+            codex = container.repo_path / ".codex"
+            ctx_root = container.repo_path
+        if kind is AssetKind.SKILL:
+            return agents_skills / name
+        if kind is AssetKind.AGENT:
+            return codex / "agents" / f"{name}.toml"
+        if kind is AssetKind.COMMAND and container.is_global:
+            return codex / "prompts" / f"{name}.md"
+        if kind is AssetKind.CONTEXT and name in _CONTEXT_NAMES:
+            return ctx_root / name
+        return None

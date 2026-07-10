@@ -83,3 +83,12 @@ class KiroCliAdapter(Adapter):
                     AssetKind.COMMAND, f.stem, container, f, hash_file(f)))
             except OSError as e:
                 result.notices.append(f"{f}: unreadable ({e}) — skipped")
+
+    def dest_path(self, kind: AssetKind, name: str,
+                  container: Container) -> Path | None:
+        base = self._base_dir(container)
+        if kind is AssetKind.AGENT:
+            return base / "agents" / f"{name}.json"
+        if kind is AssetKind.COMMAND:
+            return base / "prompts" / f"{name}.md"
+        return None

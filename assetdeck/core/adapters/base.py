@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from pathlib import Path
 
-from assetdeck.core.model import AssetInstance, Container, Framework
+from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 
 
 @dataclass
@@ -25,3 +26,10 @@ class Adapter(ABC):
     def discover(self, container: Container) -> DiscoveryResult:
         """Read-only scan of one container. Malformed assets become notices,
         never exceptions (spec §7)."""
+
+    def dest_path(self, kind: AssetKind, name: str,
+                  container: Container) -> Path | None:
+        """Where a file-shaped asset of this kind/name would live in this
+        container, or None if the kind is not file-shaped for this adapter
+        (config-embedded) or unsupported in this scope."""
+        return None
