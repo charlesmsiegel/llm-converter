@@ -202,12 +202,23 @@ def _require_cross_framework_event(ir: HookIR, target: Framework) -> None:
             f"no equivalent trigger ({tag})")
 
 
+def _note_agent_spawn_provenance(ir: HookIR, ws: WriteSet) -> None:
+    """Kiro CLI's camelCase `agentSpawn` trigger reads as canonical
+    SessionStart (module docstring) — read-time IR only carries the mapped
+    event, so every writer discloses the original trigger name here."""
+    if (ir.source_framework == Framework.KIRO_CLI.value
+            and ":agentSpawn[" in ir.source_name):
+        ws.report.add(
+            "transformed", "trigger agentSpawn mapped to SessionStart")
+
+
 def _write_claude(ir: HookIR, dest_container: Container,
                   home: Path | None) -> WriteSet:
     _require_cross_framework_event(ir, Framework.CLAUDE)
     adapter = ClaudeAdapter(home=home)
     path = adapter.config_path(AssetKind.HOOK, dest_container)
     ws = WriteSet()
+    _note_agent_spawn_provenance(ir, ws)
     if ir.source_framework == Framework.CLAUDE.value:
         ws.report.add("mapped", f"{ir.event} (verbatim, same framework)")
     else:
@@ -227,6 +238,7 @@ def _write_codex(ir: HookIR, dest_container: Container,
     adapter = CodexAdapter(home=home)
     path = adapter.config_path(AssetKind.HOOK, dest_container)
     ws = WriteSet()
+    _note_agent_spawn_provenance(ir, ws)
     if ir.source_framework == Framework.CODEX.value:
         ws.report.add("mapped", f"{ir.event} (verbatim, same framework)")
     else:
@@ -239,13 +251,15 @@ def _write_codex(ir: HookIR, dest_container: Container,
     return ws
 
 
-def _handler_action(handler: object) -> dict:
+def _handler_action(handler: object, ws: WriteSet) -> dict:
     # Detected by the presence of `command` rather than `type == "command"`
     # so a bare single-handler fragment (e.g. Kiro CLI's `{"command": ...}`,
     # which has no `type` field at all) still maps correctly.
     if isinstance(handler, dict) and "command" in handler:
         return {"type": "command", "command": handler["command"]}
     prompt = handler.get("prompt") if isinstance(handler, dict) else None
+    if prompt is None:
+        ws.report.add("dropped", "handler had neither command nor prompt")
     return {"type": "agent", "prompt": prompt}
 
 
@@ -263,18 +277,27 @@ def _write_kiro_ide(ir: HookIR, dest_container: Container,
                     home: Path | None) -> WriteSet:
     _require_cross_framework_event(ir, Framework.KIRO_IDE)
     ws = WriteSet()
+    _note_agent_spawn_provenance(ir, ws)
     adapter = KiroIdeAdapter(home=home)
     slug = _slugify(ir.source_name)
     path = adapter.hooks_dir(dest_container) / f"assetdeck-{slug}.json"
 
     if ir.source_framework == Framework.KIRO_IDE.value:
-        entries = [dict(ir.fragment)]
+        # Same-framework write is a copy, not a translation — insert the
+        # fragment exactly as read, untouched (fragment identity via
+        # hash_json_fragment). dest_name must still match what the
+        # kiro_ide adapter will discover: its own `name` field if a
+        # non-empty string, else the entry's index (`label or i`).
+        entry = dict(ir.fragment)
+        entries = [entry]
+        name = entry.get("name")
+        label = name if isinstance(name, str) and name else 0
         ws.report.add("mapped", f"{ir.event} (verbatim, same framework)")
     else:
         handlers, matcher = _handlers_and_matcher(ir.fragment)
         entries = []
         for handler in handlers:
-            entry: dict = {"trigger": ir.event, "action": _handler_action(handler)}
+            entry = {"trigger": ir.event, "action": _handler_action(handler, ws)}
             if matcher is not None:
                 entry["matcher"] = matcher
             if isinstance(handler, dict) and "timeout" in handler:
@@ -283,15 +306,18 @@ def _write_kiro_ide(ir: HookIR, dest_container: Container,
         if matcher is not None:
             ws.report.add(
                 "transformed", f"{ir.source_name}: matcher passed through")
+        for i, entry in enumerate(entries):
+            entry["name"] = slug if i == 0 else f"{slug}-{i + 1}"
+        ws.report.add(
+            "transformed",
+            f"handler entries named '{slug}...' for kiro discovery")
         ws.report.add("mapped", f"{ir.event} -> kiro-ide hook")
-
-    for i, entry in enumerate(entries):
-        entry["name"] = slug if i == 0 else f"{slug}-{i + 1}"
+        label = slug
 
     doc = {"version": "v1", "hooks": entries}
     ws.files[path] = (json.dumps(doc, indent=2) + "\n").encode("utf-8")
     ws.dest_kind = AssetKind.HOOK
-    ws.dest_name = f"{path.name}:{slug}"
+    ws.dest_name = f"{path.name}:{label}"
     return ws
 
 

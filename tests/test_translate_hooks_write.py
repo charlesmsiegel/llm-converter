@@ -32,6 +32,30 @@ def _codex_source(tmp_path, event, entry, index=0):
                      Container.repo(tmp_path / "src"))
 
 
+def _kiro_ide_aggregated_source(tmp_path, hook, label):
+    src = tmp_path / "src" / ".kiro" / "hooks" / "assetdeck.json"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    src.write_text(json.dumps({"version": "v1", "hooks": [hook]}))
+    return _instance(src, f"{src.name}:{label}", Framework.KIRO_IDE,
+                     Container.repo(tmp_path / "src"))
+
+
+def _kiro_ide_legacy_source(tmp_path, data, name):
+    src = tmp_path / "src" / ".kiro" / "hooks" / f"{name}.kiro.hook"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    src.write_text(json.dumps(data))
+    return _instance(src, name, Framework.KIRO_IDE,
+                     Container.repo(tmp_path / "src"))
+
+
+def _kiro_cli_source(tmp_path, trigger, entry, index=0):
+    src = tmp_path / "src" / ".kiro" / "agents" / "my-agent.json"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    src.write_text(json.dumps({"name": "my-agent", "hooks": {trigger: [entry]}}))
+    return _instance(src, f"{src.name}:{trigger}[{index}]", Framework.KIRO_CLI,
+                     Container.repo(tmp_path / "src"))
+
+
 def test_claude_to_codex_fragment_identity(tmp_path):
     entry = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo hi"}]}
     inst = _claude_source(tmp_path, "PreToolUse", entry)
@@ -115,3 +139,44 @@ def test_append_index_when_target_already_has_entry(tmp_path):
     assert len(written) == 2
     assert written[0]["hooks"][0]["command"] == "existing"
     assert written[1]["hooks"][0]["command"] == "echo new"
+
+
+def test_kiro_ide_aggregated_same_framework_fragment_identity(tmp_path):
+    entry = {"name": "custom-hook", "trigger": "PreToolUse",
+              "action": {"type": "command", "command": "echo hi"},
+              "matcher": "Bash", "timeout": 30}
+    inst = _kiro_ide_aggregated_source(tmp_path, entry, "custom-hook")
+    dest_container = Container.repo(tmp_path / "dst")
+
+    ws = from_ir(to_ir(inst), Framework.KIRO_IDE, dest_container)
+
+    [dest_path] = ws.files.keys()
+    written = json.loads(ws.files[dest_path].decode())["hooks"][0]
+    assert hash_json_fragment(written) == hash_json_fragment(entry)
+    assert ws.dest_name == f"{dest_path.name}:custom-hook"
+
+
+def test_kiro_ide_legacy_same_framework_no_name_injected(tmp_path):
+    data = {"when": {"type": "fileEdited"},
+             "then": {"type": "askAgent", "prompt": "review"}}
+    inst = _kiro_ide_legacy_source(tmp_path, data, "on-edit")
+    dest_container = Container.repo(tmp_path / "dst")
+
+    ws = from_ir(to_ir(inst), Framework.KIRO_IDE, dest_container)
+
+    [dest_path] = ws.files.keys()
+    written = json.loads(ws.files[dest_path].decode())["hooks"][0]
+    assert "name" not in written
+    assert hash_json_fragment(written) == hash_json_fragment(data)
+    assert ws.dest_name == f"{dest_path.name}:0"
+
+
+def test_kiro_cli_agent_spawn_to_claude_notes_provenance(tmp_path):
+    entry = {"command": "echo hi"}
+    inst = _kiro_cli_source(tmp_path, "agentSpawn", entry)
+    dest_container = Container.repo(tmp_path / "dst")
+
+    ws = from_ir(to_ir(inst), Framework.CLAUDE, dest_container)
+
+    assert any(n.level == "transformed" and "agentSpawn" in n.detail
+              for n in ws.report.notes)
