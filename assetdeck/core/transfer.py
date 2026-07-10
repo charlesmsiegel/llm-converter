@@ -9,7 +9,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from assetdeck.core.hashing import hash_dir, hash_file
+from assetdeck.core.hashing import hash_bytes, hash_dir, hash_file
 from assetdeck.core.model import AssetInstance, Container
 from assetdeck.core.provenance import (
     ProvenanceStore, container_key, frameworks_key, identity_for, instance_identity)
@@ -148,22 +148,7 @@ def execute_plan(plan: TransferPlan, store: ProvenanceStore | None = None,
                 rollback_errors.append(f"could not remove {dest}: {re}")
         for original, backup in backups:
             try:
-                # Restore backup without shutil.copytree (may be the failure
-                # being rolled back).
-                if backup.is_file():
-                    original.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(backup, original)
-                else:
-                    if original.exists():
-                        _force_remove(original)
-                    original.parent.mkdir(parents=True, exist_ok=True)
-                    original.mkdir()
-                    for root, dirs, files in os.walk(backup):
-                        rel_root = Path(root).relative_to(backup)
-                        dest_dir = original / rel_root
-                        dest_dir.mkdir(exist_ok=True)
-                        for f in files:
-                            shutil.copy2(Path(root) / f, dest_dir / f)
+                _restore_backup(original, backup)
             except OSError as re:
                 rollback_errors.append(f"could not restore {original}: {re}")
         error = str(e)
@@ -186,6 +171,88 @@ def execute_plan(plan: TransferPlan, store: ProvenanceStore | None = None,
                 instance_identity(plan.source), plan.dest_identity, content,
                 plan.warnings)
             store.record_deployment(plan.dest_identity, content)
+        except (OSError, sqlite3.Error) as e:
+            result.performed.append(
+                f"warning: transfer succeeded but provenance not recorded ({e})")
+    return result
+
+
+def _write_bytes(dest: Path, content: bytes) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(content)
+
+
+def _restore_backup(original: Path, backup: Path) -> None:
+    """Restore a rollback-tempdir backup over `original` without relying on
+    shutil.copytree (which may be the failure being rolled back)."""
+    if backup.is_file():
+        original.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(backup, original)
+        return
+    if original.exists():
+        _force_remove(original)
+    original.parent.mkdir(parents=True, exist_ok=True)
+    original.mkdir()
+    for root, _dirs, files in os.walk(backup):
+        rel_root = Path(root).relative_to(backup)
+        dest_dir = original / rel_root
+        dest_dir.mkdir(exist_ok=True)
+        for f in files:
+            shutil.copy2(Path(root) / f, dest_dir / f)
+
+
+def execute_writes(files: dict[Path, bytes], store: ProvenanceStore | None = None,
+                   action: str = "translate", source_id: str = "",
+                   dest_id: str = "",
+                   warnings: list[str] | None = None) -> ExecutionResult:
+    """Write an explicit path->bytes mapping (an IR translation's WriteSet)
+    with the same backup/rollback/exception-safety guarantees as
+    execute_plan, but per-file rather than per-copy-action."""
+    warnings = warnings or []
+    ordered = sorted(files.items(), key=lambda kv: kv[0].as_posix())
+    result = ExecutionResult(ok=True)
+    backup_root = Path(tempfile.mkdtemp(prefix="assetdeck-rollback-"))
+    backups: list[tuple[Path, Path]] = []
+    created: list[Path] = []
+    try:
+        for i, (dest, content) in enumerate(ordered):
+            existed = dest.exists()
+            if existed:
+                backup = backup_root / str(i)
+                _copy(dest, backup)
+                backups.append((dest, backup))
+                _force_remove(dest)
+            _write_bytes(dest, content)
+            created.append(dest)
+            result.performed.append(f"{'overwrite' if existed else 'create'}: {dest}")
+    except OSError as e:
+        rollback_errors: list[str] = []
+        for dest in created:
+            try:
+                if dest.exists():
+                    _force_remove(dest)
+            except OSError as re:
+                rollback_errors.append(f"could not remove {dest}: {re}")
+        for original, backup in backups:
+            try:
+                _restore_backup(original, backup)
+            except OSError as re:
+                rollback_errors.append(f"could not restore {original}: {re}")
+        error = str(e)
+        if rollback_errors:
+            error += " | ROLLBACK INCOMPLETE: " + "; ".join(rollback_errors)
+        return ExecutionResult(ok=False, error=error, performed=result.performed)
+    finally:
+        try:
+            _force_remove(backup_root)
+        except OSError:
+            pass  # leftover temp backup dir is harmless; never mask the real result
+
+    if store is not None:
+        try:
+            content_hash = hash_bytes(b"".join(content for _, content in ordered))
+            store.record_operation(action, source_id, dest_id, content_hash, warnings)
+            store.record_deployment(dest_id, content_hash)
         except (OSError, sqlite3.Error) as e:
             result.performed.append(
                 f"warning: transfer succeeded but provenance not recorded ({e})")

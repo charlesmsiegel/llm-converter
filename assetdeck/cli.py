@@ -5,12 +5,15 @@ import argparse
 import sys
 from pathlib import Path
 
+from assetdeck.core.ir import TranslationError
 from assetdeck.core.model import AssetKind, Container, Framework
 from assetdeck.core.scanner import scan
 from assetdeck.core.settings import Settings, SettingsError, load_settings, save_settings
-from assetdeck.core.transfer import build_plan, execute_plan, TransferError
-from assetdeck.core.provenance import ProvenanceStore
+from assetdeck.core.transfer import build_plan, execute_plan, execute_writes, TransferError
+from assetdeck.core.provenance import (
+    ProvenanceStore, container_key, identity_for, instance_identity)
 from assetdeck.core.status import compute_status, reconcile, Badge
+from assetdeck.core.translate import from_ir, to_ir
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -35,6 +38,16 @@ def main(argv: list[str] | None = None) -> int:
     cp_p.add_argument("--move", action="store_true")
     cp_p.add_argument("--yes", action="store_true")
 
+    frameworks = [f.value for f in Framework]
+    translate_p = sub.add_parser("translate", help="translate an asset across frameworks")
+    translate_p.add_argument("kind", choices=kinds)
+    translate_p.add_argument("name")
+    translate_p.add_argument("--from", required=True, dest="src")
+    translate_p.add_argument("--to", required=True)
+    translate_p.add_argument("--to-framework", required=True, choices=frameworks)
+    translate_p.add_argument("--framework", choices=frameworks, default=None)
+    translate_p.add_argument("--yes", action="store_true")
+
     status_p = sub.add_parser("status", help="drift and provenance overview")
     status_p.add_argument("--kind", choices=kinds, default=None)
 
@@ -52,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_ls(args)
         elif args.command == "cp":
             return _cmd_cp(args)
+        elif args.command == "translate":
+            return _cmd_translate(args)
         elif args.command == "status":
             return _cmd_status(args)
         elif args.command == "adopt":
@@ -109,6 +124,64 @@ def _cmd_cp(args) -> int:
     store = ProvenanceStore(home=args.home)
     try:
         result = execute_plan(plan, store=store, home=args.home)
+    finally:
+        store.close()
+    if not result.ok:
+        print(f"error: {result.error}", file=sys.stderr)
+        return 1
+    print("done")
+    return 0
+
+
+def _cmd_translate(args) -> int:
+    src_container = _container(args.src, args.home)
+    matches = _find_instance(args, args.kind, args.name, src_container)
+    if len(matches) != 1:
+        if not matches:
+            print(f"error: no matching asset {args.kind} '{args.name}' at "
+                  f"{args.src}", file=sys.stderr)
+        else:
+            print("error: ambiguous — pass --framework. candidates:",
+                  file=sys.stderr)
+            for m in matches:
+                print(f"  {'+'.join(sorted(f.value for f in m.frameworks))}",
+                      file=sys.stderr)
+        return 2
+    source = matches[0]
+    dest_container = _container(args.to, args.home)
+    target = Framework(args.to_framework)
+    try:
+        ws = from_ir(to_ir(source, home=args.home), target, dest_container,
+                     home=args.home)
+    except TranslationError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    for line in ws.report.lines():
+        print(f"note: {line}")
+    dest_paths = sorted(ws.files, key=lambda p: p.as_posix())
+    warnings: list[str] = []
+    for dest in dest_paths:
+        print(f"write: {dest}")
+        if dest.exists():
+            warnings.append(f"{dest}: destination exists and will be overwritten")
+    if dest_container.is_global or not (dest_container.repo_path / ".git").exists():
+        warnings.append("destination is not under version control — "
+                        "no undo beyond assetdeck's own rollback")
+    for w in warnings:
+        print(f"warning: {w}")
+    if not args.yes:
+        print("dry run — pass --yes to execute")
+        return 0
+    dest_kind = (AssetKind.SKILL
+                if target is Framework.CODEX and source.kind is AssetKind.COMMAND
+                else source.kind)
+    dest_id = identity_for(container_key(dest_container), target.value,
+                           dest_kind.value, args.name)
+    store = ProvenanceStore(home=args.home)
+    try:
+        result = execute_writes(ws.files, store=store, action="translate",
+                                source_id=instance_identity(source),
+                                dest_id=dest_id, warnings=warnings)
     finally:
         store.close()
     if not result.ok:
