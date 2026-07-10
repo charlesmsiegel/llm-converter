@@ -126,3 +126,15 @@ Suite after: ~244. Commit: `feat: assetdeck serve`.
   add/remove logic in core (`settings.add_root`/`remove_root`, shared with
   the CLI); web adds are validated as existing directories, removes match
   the exact strings `/api/state` serves.
+- **Post-v1 fix (user feedback):** transfer-page locations were opaque —
+  "global" mixed all four frameworks and repos showed only a folder name.
+  Locations now realize spec §4's `Location = (container, framework)`: core
+  `scanner.list_locations()` emits one global entry per framework (path from
+  the new `Adapter.global_roots()`) plus repos with their full on-disk paths;
+  `/api/state` serves `{container, scan_container, framework, label, path,
+  frameworks}` and `/api/plan` accepts `global:<framework>` destinations
+  (`build_plan` refuses framework-mismatched copy/move with a "use translate"
+  hint; the GUI preselects a slice's framework as the translate target).
+  Provenance keys are unchanged — the split is selection-level only. Follow-up:
+  the CLI's `cp --to`/`translate --to` still accept only the undivided
+  `global`; teach them `global:<framework>` for parity.

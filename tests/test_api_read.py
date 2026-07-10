@@ -62,11 +62,26 @@ def test_state_shapes(client, polyglot):
         polyglot["code_root"].as_posix(), (polyglot["home"].parent / "does-not-exist").as_posix()]
 
     by_container = {loc["container"]: loc for loc in body["locations"]}
-    assert "global" in by_container
+    # the global scope is split into one location per framework
+    assert "global" not in by_container
+    for fw in ("claude", "kiro-ide", "kiro-cli", "codex"):
+        assert f"global:{fw}" in by_container
+    gclaude = by_container["global:claude"]
+    assert gclaude["scan_container"] == "global"
+    assert gclaude["framework"] == "claude"
+    assert gclaude["label"] == "global · claude"
+    assert gclaude["path"] == "~/.claude"
+    assert gclaude["frameworks"] == ["claude"]
+    assert by_container["global:kiro-cli"]["path"] == "~/.kiro"
+    assert by_container["global:codex"]["path"] == "~/.codex, ~/.agents"
+
     repo_key = container_key(Container.repo(polyglot["repo"]))
     assert repo_key in by_container
     repo_loc = by_container[repo_key]
     assert repo_loc["label"] == "myrepo"
+    assert repo_loc["scan_container"] == repo_key
+    assert repo_loc["framework"] is None
+    assert repo_loc["path"] == polyglot["repo"].as_posix()
     assert set(repo_loc["frameworks"]) == {"claude", "kiro-ide", "kiro-cli", "codex"}
 
 

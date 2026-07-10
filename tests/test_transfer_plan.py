@@ -47,6 +47,20 @@ def test_global_dest_warns(tmp_path):
     assert plan.actions[0].dest_path == tmp_path / "home" / ".claude" / "skills" / "my-skill"
 
 
+def test_dest_framework_matching_source_allowed(tmp_path):
+    src = skill_instance(tmp_path / "a")
+    plan = build_plan(src, Container.global_scope(), home=tmp_path / "home",
+                      dest_framework=Framework.CLAUDE)
+    assert plan.actions[0].dest_path == tmp_path / "home" / ".claude" / "skills" / "my-skill"
+
+
+def test_dest_framework_mismatch_refused_before_any_path_work(tmp_path):
+    src = skill_instance(tmp_path / "a")  # claude-only
+    with pytest.raises(TransferError, match="use translate"):
+        build_plan(src, Container.global_scope(), home=tmp_path / "home",
+                   dest_framework=Framework.KIRO_CLI)
+
+
 def test_same_location_refused(tmp_path):
     src = skill_instance(tmp_path / "a")
     with pytest.raises(TransferError, match="same"):

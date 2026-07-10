@@ -194,6 +194,59 @@ def test_translate_end_to_end_with_notes(client, repos):
     assert (repos["dst"] / ".agents" / "skills" / "fix-issue" / "SKILL.md").is_file()
 
 
+def test_copy_to_framework_global_slice_writes_under_home(client, repos):
+    """dest_container 'global:<framework>' — the GUI's per-framework global
+    entries — lands in that framework's global paths, and the token round
+    trips through execute."""
+    src_key = container_key(Container.repo(repos["src"]))
+    plan_body = {
+        "op": "copy", "source": _sel(src_key, "skill", "port-me"),
+        "dest_container": "global:claude", "target_framework": None}
+    token = client.post("/api/plan", json=plan_body).json()["token"]
+
+    resp = client.post("/api/execute", json={
+        **plan_body, "token": token, "confirm": True})
+    assert resp.status_code == 200, resp.text
+    assert (repos["home"] / ".claude" / "skills" / "port-me" / "SKILL.md").is_file()
+
+
+def test_copy_to_mismatched_global_slice_refused_400(client, repos):
+    src_key = container_key(Container.repo(repos["src"]))
+    resp = client.post("/api/plan", json={
+        "op": "copy", "source": _sel(src_key, "skill", "port-me"),
+        "dest_container": "global:kiro-cli", "target_framework": None})
+    assert resp.status_code == 400
+    assert "translate" in resp.json()["error"]
+    assert not (repos["home"] / ".kiro").exists()
+
+
+def test_translate_to_mismatched_global_slice_refused_400(client, repos):
+    src_key = container_key(Container.repo(repos["src"]))
+    resp = client.post("/api/plan", json={
+        "op": "translate", "source": _sel(src_key, "command", "fix-issue"),
+        "dest_container": "global:codex", "target_framework": "kiro-cli"})
+    assert resp.status_code == 400
+    assert "codex" in resp.json()["error"]
+
+
+def test_translate_to_matching_global_slice_ok(client, repos):
+    src_key = container_key(Container.repo(repos["src"]))
+    resp = client.post("/api/plan", json={
+        "op": "translate", "source": _sel(src_key, "command", "fix-issue"),
+        "dest_container": "global:codex", "target_framework": "codex"})
+    assert resp.status_code == 200
+    assert resp.json()["files"]
+
+
+def test_unknown_global_slice_refused_400(client, repos):
+    src_key = container_key(Container.repo(repos["src"]))
+    resp = client.post("/api/plan", json={
+        "op": "copy", "source": _sel(src_key, "skill", "port-me"),
+        "dest_container": "global:not-a-framework", "target_framework": None})
+    assert resp.status_code == 400
+    assert "unknown global scope" in resp.json()["error"]
+
+
 def test_adopt_records_deployment(client, repos):
     src_key = container_key(Container.repo(repos["src"]))
     resp = client.post("/api/adopt", json=_sel(src_key, "skill", "port-me"))

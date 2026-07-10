@@ -24,6 +24,9 @@ class KiroCliAdapter(Adapter):
         root = self._home if container.is_global else container.repo_path
         return root / ".kiro"
 
+    def global_roots(self) -> tuple[Path, ...]:
+        return (self._home / ".kiro",)
+
     def _instance(self, kind: AssetKind, name: str, container: Container,
                   path: Path, content_hash: str) -> AssetInstance:
         return AssetInstance(kind=kind, name=name, container=container,

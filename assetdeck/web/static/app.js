@@ -57,8 +57,11 @@ async function loadAll() {
     // Only default pane B to a distinct location on first load — on later
     // refreshes (e.g. after a successful execute) keep whatever the user
     // already had selected, which populateLocationSelect just restored.
+    // Prefer the first repo: globals come first (one entry per framework),
+    // and pane A already defaults to the first of those.
     if (!bootstrapped && el("pane-b-location").options.length > 1) {
-      el("pane-b-location").selectedIndex = 1;
+      const firstRepo = state.locations.findIndex((l) => l.framework === null);
+      el("pane-b-location").selectedIndex = firstRepo !== -1 ? firstRepo : 1;
     }
     bootstrapped = true;
 
@@ -77,12 +80,24 @@ function populateLocationSelect(selectEl) {
   for (const loc of state.locations) {
     const opt = document.createElement("option");
     opt.value = loc.container;
-    opt.textContent = loc.label;
+    opt.textContent = loc.path ? `${loc.label} (${loc.path})` : loc.label;
     selectEl.appendChild(opt);
   }
   if (previous && [...selectEl.options].some((o) => o.value === previous)) {
     selectEl.value = previous;
   }
+}
+
+function locationByKey(key) {
+  return state.locations.find((l) => l.container === key) || null;
+}
+
+/* Per-framework global locations share one scan container ("global"), so an
+ * instance belongs to a location when its container matches AND — for a
+ * global slice — it carries that slice's framework tag. */
+function instanceInLocation(inst, loc) {
+  if (!loc || inst.container !== loc.scan_container) return false;
+  return !loc.framework || inst.frameworks.includes(loc.framework);
 }
 
 function renderNotices() {
@@ -103,11 +118,11 @@ function renderNotices() {
 /* ---------- asset trees ---------- */
 
 function renderTree(pane) {
-  const container = el(`pane-${pane}-location`).value;
+  const loc = locationByKey(el(`pane-${pane}-location`).value);
   const treeEl = el(`pane-${pane}-tree`);
   treeEl.innerHTML = "";
 
-  const items = state.instances.filter((i) => i.container === container);
+  const items = state.instances.filter((i) => instanceInLocation(i, loc));
   const byKind = new Map();
   for (const item of items) {
     if (!byKind.has(item.kind)) byKind.set(item.kind, []);
@@ -819,6 +834,10 @@ function wireEvents() {
         opt.textContent = fw;
         select.appendChild(opt);
       }
+      // A per-framework global destination already names the target — the
+      // API refuses a mismatch, so preselect the matching framework.
+      const destLoc = locationByKey(el("pane-b-location").value);
+      if (destLoc && destLoc.framework) select.value = destLoc.framework;
       wrap.hidden = false;
       select.focus();
       return;

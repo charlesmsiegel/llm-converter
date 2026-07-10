@@ -35,6 +35,9 @@ class ClaudeAdapter(Adapter):
             return self._home / ".claude"
         return container.repo_path / ".claude"
 
+    def global_roots(self) -> tuple[Path, ...]:
+        return (self._home / ".claude",)
+
     def _instance(self, kind: AssetKind, name: str, container: Container,
                   path: Path, content_hash: str) -> AssetInstance:
         return AssetInstance(kind=kind, name=name, container=container,
