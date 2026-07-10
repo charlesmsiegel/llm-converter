@@ -22,6 +22,9 @@ class Adapter(ABC):
     #: whether a directory is a repo worth discovering assets in.
     repo_markers: tuple[str, ...] = ()
 
+    #: The frameworks tag this adapter stamps on its instances.
+    emits: frozenset = frozenset()
+
     @abstractmethod
     def discover(self, container: Container) -> DiscoveryResult:
         """Read-only scan of one container. Malformed assets become notices,

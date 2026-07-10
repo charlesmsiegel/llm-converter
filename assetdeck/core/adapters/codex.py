@@ -23,6 +23,7 @@ _CONTEXT_NAMES = ("AGENTS.md", "AGENTS.override.md")
 class CodexAdapter(Adapter):
     framework = Framework.CODEX
     repo_markers = (".codex", ".agents", "AGENTS.md")
+    emits = _FRAMEWORKS
 
     def __init__(self, home: Path | None = None) -> None:
         self._home = home or Path.home()

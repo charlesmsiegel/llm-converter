@@ -32,6 +32,7 @@ def read_json_object(path: Path, result: DiscoveryResult) -> dict | None:
 class KiroSharedAdapter(Adapter):
     framework = Framework.KIRO_IDE  # registry slot; instances carry both tags
     repo_markers = (".kiro",)
+    emits = _FRAMEWORKS
 
     def __init__(self, home: Path | None = None) -> None:
         self._home = home or Path.home()

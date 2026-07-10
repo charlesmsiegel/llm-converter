@@ -1,0 +1,75 @@
+import pytest
+
+from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
+from assetdeck.core.transfer import TransferError, build_plan
+
+
+def skill_instance(repo_path):
+    skill = repo_path / ".claude" / "skills" / "my-skill"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: my-skill\ndescription: d\n---\nX.\n")
+    return AssetInstance(
+        kind=AssetKind.SKILL, name="my-skill", container=Container.repo(repo_path),
+        frameworks=frozenset({Framework.CLAUDE}), path=skill.resolve(),
+        content_hash="h")
+
+
+def test_copy_plan_to_fresh_repo(tmp_path):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    (dest_repo / ".git").mkdir(parents=True)
+    plan = build_plan(src, Container.repo(dest_repo))
+    (action,) = plan.actions
+    assert action.op == "create"
+    assert action.is_dir
+    assert action.dest_path == dest_repo.resolve() / ".claude" / "skills" / "my-skill"
+    assert plan.warnings == []
+    assert plan.dest_identity.startswith(dest_repo.resolve().as_posix())
+
+
+def test_overwrite_and_no_git_warnings(tmp_path):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"  # no .git
+    existing = dest_repo / ".claude" / "skills" / "my-skill"
+    existing.mkdir(parents=True)
+    (existing / "SKILL.md").write_text("old\n")
+    plan = build_plan(src, Container.repo(dest_repo))
+    (action,) = plan.actions
+    assert action.op == "overwrite"
+    assert any("version control" in w for w in plan.warnings)
+    assert any("overwritten" in w for w in plan.warnings)
+
+
+def test_global_dest_warns(tmp_path):
+    src = skill_instance(tmp_path / "a")
+    plan = build_plan(src, Container.global_scope(), home=tmp_path / "home")
+    assert any("version control" in w for w in plan.warnings)
+    assert plan.actions[0].dest_path == tmp_path / "home" / ".claude" / "skills" / "my-skill"
+
+
+def test_same_location_refused(tmp_path):
+    src = skill_instance(tmp_path / "a")
+    with pytest.raises(TransferError, match="same"):
+        build_plan(src, Container.repo(tmp_path / "a"))
+
+
+def test_config_embedded_refused(tmp_path):
+    hook = AssetInstance(
+        kind=AssetKind.HOOK, name="settings.json:Stop[0]",
+        container=Container.repo(tmp_path / "a"),
+        frameworks=frozenset({Framework.CLAUDE}),
+        path=tmp_path / "a" / ".claude" / "settings.json", content_hash="h")
+    with pytest.raises(TransferError, match="Plan 4"):
+        build_plan(hook, Container.repo(tmp_path / "b"))
+
+
+def test_kiro_dialects_do_not_cross(tmp_path):
+    ide_agent_file = tmp_path / "a" / ".kiro" / "agents" / "deploy.md"
+    ide_agent_file.parent.mkdir(parents=True)
+    ide_agent_file.write_text("---\nname: deploy\n---\nD.\n")
+    ide_agent = AssetInstance(
+        kind=AssetKind.AGENT, name="deploy", container=Container.repo(tmp_path / "a"),
+        frameworks=frozenset({Framework.KIRO_IDE}), path=ide_agent_file.resolve(),
+        content_hash="h")
+    plan = build_plan(ide_agent, Container.repo(tmp_path / "b"))
+    assert plan.actions[0].dest_path.name == "deploy.md"  # NOT deploy.json

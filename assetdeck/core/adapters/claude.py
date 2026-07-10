@@ -14,6 +14,7 @@ _FRAMEWORKS = frozenset({Framework.CLAUDE})
 class ClaudeAdapter(Adapter):
     framework = Framework.CLAUDE
     repo_markers = (".claude", "CLAUDE.md")
+    emits = _FRAMEWORKS
 
     def __init__(self, home: Path | None = None) -> None:
         self._home = home or Path.home()

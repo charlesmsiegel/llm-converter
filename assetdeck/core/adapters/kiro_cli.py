@@ -15,6 +15,7 @@ _FRAMEWORKS = frozenset({Framework.KIRO_CLI})
 class KiroCliAdapter(Adapter):
     framework = Framework.KIRO_CLI
     repo_markers = (".kiro",)
+    emits = _FRAMEWORKS
 
     def __init__(self, home: Path | None = None) -> None:
         self._home = home or Path.home()
