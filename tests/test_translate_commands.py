@@ -50,3 +50,32 @@ def test_same_framework_verbatim(tmp_path):
     ws = from_ir(to_ir(inst), Framework.CLAUDE, Container.repo(tmp_path / "dst"))
     dest = (tmp_path / "dst").resolve() / ".claude" / "commands" / "fix-issue.md"
     assert ws.files[dest].decode() == text
+
+
+def codex_cmd_instance(tmp_path, home):
+    p = home / ".codex" / "prompts" / "review.md"
+    p.parent.mkdir(parents=True)
+    p.write_text("---\ndescription: reviews\n---\nReview $1.\n", encoding="utf-8")
+    return AssetInstance(
+        kind=AssetKind.COMMAND, name="review",
+        container=Container.global_scope(),
+        frameworks=frozenset({Framework.CODEX}), path=p.resolve(),
+        content_hash="h")
+
+
+def test_codex_command_global_round_trip_verbatim(tmp_path):
+    home = tmp_path / "home"
+    inst = codex_cmd_instance(tmp_path, home)
+    ir = to_ir(inst)
+    ws = from_ir(ir, Framework.CODEX, Container.global_scope(), home=tmp_path / "home2")
+    dest = tmp_path / "home2" / ".codex" / "prompts" / "review.md"
+    assert ws.files[dest].decode() == "---\ndescription: reviews\n---\nReview $1.\n"
+
+
+def test_codex_command_to_repo_falls_back_to_skill_wrap(tmp_path):
+    home = tmp_path / "home"
+    inst = codex_cmd_instance(tmp_path, home)
+    ws = from_ir(to_ir(inst), Framework.CODEX, Container.repo(tmp_path / "dst"))
+    dest = (tmp_path / "dst").resolve() / ".agents" / "skills" / "review" / "SKILL.md"
+    assert dest in ws.files
+    assert any(n.level == "kind-change" for n in ws.report.notes)

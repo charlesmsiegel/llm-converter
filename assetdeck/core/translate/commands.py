@@ -104,10 +104,12 @@ def _write_kiro_ide(ir: CommandIR, dest_container: Container,
 
 
 def _write_verbatim(target: Framework, ir: CommandIR, dest_container: Container,
-                     home: Path | None) -> WriteSet:
+                     home: Path | None, fallback_writer=None) -> WriteSet:
     adapter = _adapter_for(target, home)
     dest = adapter.dest_path(AssetKind.COMMAND, ir.name, dest_container)
     if dest is None:
+        if fallback_writer is not None:
+            return fallback_writer(ir, dest_container, home)
         raise TranslationError(
             f"{ir.name}: no {target.value} command destination for this "
             "container")
@@ -128,7 +130,9 @@ def _write(target: Framework):
     def writer(ir: CommandIR, dest_container: Container,
                home: Path | None) -> WriteSet:
         if target.value == ir.source_framework:
-            return _write_verbatim(target, ir, dest_container, home)
+            # For CODEX same-framework, fall back to skill-wrap if no command destination
+            fallback = cross_writer if target is Framework.CODEX else None
+            return _write_verbatim(target, ir, dest_container, home, fallback)
         return cross_writer(ir, dest_container, home)
     return writer
 
