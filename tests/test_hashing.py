@@ -40,3 +40,22 @@ def test_hash_dir_sensitive_to_filenames(tmp_path):
 def test_hash_json_fragment_is_key_order_independent():
     assert hash_json_fragment({"a": 1, "b": [2]}) == hash_json_fragment({"b": [2], "a": 1})
     assert hash_json_fragment({"a": 1}) != hash_json_fragment({"a": 2})
+
+
+def test_hash_dir_orders_by_posix_string_not_platform_path(tmp_path):
+    # 'B.md' < 'a.md' in POSIX string order; a case-insensitive Path sort
+    # would put a.md first. Pin the hash to the POSIX-string ordering.
+    import hashlib
+
+    d = tmp_path / "d"
+    d.mkdir()
+    (d / "a.md").write_bytes(b"alpha")
+    (d / "B.md").write_bytes(b"beta")
+
+    expected = hashlib.sha256()
+    for rel, content in (("B.md", b"beta"), ("a.md", b"alpha")):
+        expected.update(rel.encode())
+        expected.update(b"\0")
+        expected.update(content)
+        expected.update(b"\0")
+    assert hash_dir(d) == expected.hexdigest()

@@ -16,7 +16,10 @@ def hash_file(path: Path) -> str:
 
 def hash_dir(path: Path) -> str:
     h = hashlib.sha256()
-    for f in sorted(p for p in path.rglob("*") if p.is_file()):
+    files = (p for p in path.rglob("*") if p.is_file())
+    # sort by POSIX relative path string, NOT Path objects — Path ordering is
+    # case-insensitive on Windows, which would make hashes platform-dependent
+    for f in sorted(files, key=lambda p: p.relative_to(path).as_posix()):
         rel = f.relative_to(path).as_posix()
         h.update(rel.encode())
         h.update(b"\0")
