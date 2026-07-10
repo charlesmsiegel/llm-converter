@@ -66,3 +66,24 @@ def test_name_rewrite_preserves_every_other_byte(tmp_path):
     dest = (tmp_path / "dst").resolve() / ".kiro" / "skills" / "port-me" / "SKILL.md"
     expected = original.replace(b"name: wrong-name", b"name: port-me")
     assert ws.files[dest] == expected
+
+
+def test_name_rewrite_survives_triple_dash_in_values(tmp_path):
+    inst = make_skill_instance(tmp_path)
+    original = b"---\ndescription: a---b\nname: wrong-name\n---\nBody.\n"
+    (inst.path / "SKILL.md").write_bytes(original)
+    ws = from_ir(to_ir(inst), Framework.KIRO_IDE, Container.repo(tmp_path / "dst"))
+    dest = (tmp_path / "dst").resolve() / ".kiro" / "skills" / "port-me" / "SKILL.md"
+    assert ws.files[dest] == b"---\ndescription: a---b\nname: port-me\n---\nBody.\n"
+
+
+def test_name_rewrite_handles_spaced_colon(tmp_path):
+    inst = make_skill_instance(tmp_path)
+    original = b"---\nname : wrong-name\ndescription: d\n---\nBody.\n"
+    (inst.path / "SKILL.md").write_bytes(original)
+    ws = from_ir(to_ir(inst), Framework.KIRO_IDE, Container.repo(tmp_path / "dst"))
+    dest = (tmp_path / "dst").resolve() / ".kiro" / "skills" / "port-me" / "SKILL.md"
+    content = ws.files[dest]
+    assert content.count(b"name") == 1  # edited in place, no duplicate key
+    assert b"name: port-me" in content
+    assert b"description: d" in content

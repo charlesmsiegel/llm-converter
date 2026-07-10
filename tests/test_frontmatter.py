@@ -1,6 +1,7 @@
 import pytest
 
-from assetdeck.core.frontmatter import FrontmatterError, parse_frontmatter
+from assetdeck.core.frontmatter import (FrontmatterError, frontmatter_span,
+                                         parse_frontmatter)
 
 
 def test_parses_frontmatter_and_body():
@@ -34,3 +35,10 @@ def test_non_mapping_frontmatter_raises():
 def test_malformed_yaml_raises():
     with pytest.raises(FrontmatterError):
         parse_frontmatter("---\nname: [unclosed\n---\nBody.\n")
+
+
+def test_frontmatter_span():
+    text = "---\nname: x\n---\nBody.\n"
+    start, end = frontmatter_span(text)
+    assert text[start:end] == "name: x\n"
+    assert frontmatter_span("no fence\n") is None

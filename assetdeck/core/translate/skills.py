@@ -9,7 +9,8 @@ from pathlib import Path
 from assetdeck.core.adapters.claude import ClaudeAdapter
 from assetdeck.core.adapters.codex import CodexAdapter
 from assetdeck.core.adapters.kiro_shared import KiroSharedAdapter
-from assetdeck.core.frontmatter import FrontmatterError, parse_frontmatter
+from assetdeck.core.frontmatter import (FrontmatterError, frontmatter_span,
+                                         parse_frontmatter)
 from assetdeck.core.ir import SkillIR, TranslationError, WriteSet
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 from assetdeck.core.translate import register_reader, register_writer
@@ -34,7 +35,7 @@ def _read(instance: AssetInstance, home: Path | None) -> SkillIR:
         source_framework=sorted(instance.frameworks)[0].value)
 
 
-_NAME_LINE = re.compile(r"^name:.*$", re.MULTILINE)
+_NAME_LINE = re.compile(r"^name\s*:.*$", re.MULTILINE)
 
 
 def _adapter_for(target: Framework, home: Path | None):
@@ -66,16 +67,19 @@ def _enforce_name(skill_md: bytes, folder_name: str, ws: WriteSet) -> bytes:
     meta, _ = parse_frontmatter(text)
     if meta.get("name") == folder_name:
         return skill_md
-    fence_end = text.index("---", 3)          # start of closing fence
-    head, tail = text[:fence_end], text[fence_end:]
-    if _NAME_LINE.search(head):
-        head = _NAME_LINE.sub(f"name: {folder_name}", head, count=1)
+    span = frontmatter_span(text)
+    if span is None:  # unreachable in practice: parse_frontmatter above validated
+        raise TranslationError("SKILL.md frontmatter fence not found")
+    start, end = span
+    block = text[start:end]
+    if _NAME_LINE.search(block):
+        block = _NAME_LINE.sub(f"name: {folder_name}", block, count=1)
     else:
-        head = head.rstrip("\n") + f"\nname: {folder_name}\n"
+        block = block + f"name: {folder_name}\n"
     ws.report.add("transformed",
                   f"SKILL.md frontmatter name rewritten to '{folder_name}' "
                   "(kiro requires folder name == frontmatter name)")
-    return (head + tail).encode("utf-8")
+    return (text[:start] + block + text[end:]).encode("utf-8")
 
 
 for _fw in (Framework.CLAUDE, Framework.KIRO_IDE, Framework.KIRO_CLI,

@@ -27,3 +27,13 @@ def parse_frontmatter(text: str) -> tuple[dict, str]:
     if not isinstance(meta, dict):
         raise FrontmatterError("frontmatter must be a YAML mapping")
     return meta, text[m.end():]
+
+
+def frontmatter_span(text: str) -> tuple[int, int] | None:
+    """Character span of the frontmatter block (between the fences), or None."""
+    if not text.startswith("---"):
+        return None
+    m = _FENCE.match(text)
+    if m is None:
+        return None
+    return m.start(1), m.end(1)
