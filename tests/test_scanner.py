@@ -36,6 +36,8 @@ def test_git_marker_alone_makes_a_repo_but_yields_no_assets(tmp_path):
     result = scan([root], home=tmp_path / "home")
     assert result.instances == []
     assert result.notices == []
+    labels = {c.label for c in result.containers}
+    assert labels == {"global", "plain"}
 
 
 def test_missing_root_is_a_notice(tmp_path):

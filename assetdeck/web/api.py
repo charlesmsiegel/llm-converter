@@ -335,10 +335,13 @@ def _serialize_instance(inst: AssetInstance) -> dict:
 
 
 def _serialize_locations(result: ScanResult) -> list[dict]:
-    global_container = Container.global_scope()
-    global_key = container_key(global_container)
-    order: dict[str, Container] = {global_key: global_container}
-    frameworks: dict[str, set[str]] = {global_key: set()}
+    order: dict[str, Container] = {}
+    frameworks: dict[str, set[str]] = {}
+    for container in result.containers:
+        key = container_key(container)
+        if key not in order:
+            order[key] = container
+            frameworks[key] = set()
     for inst in result.instances:
         key = container_key(inst.container)
         if key not in order:

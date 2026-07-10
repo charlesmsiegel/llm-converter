@@ -37,9 +37,12 @@ def polyglot(tmp_path: Path):
 
     (repo / "AGENTS.md").write_text("# myrepo\n")
 
+    empty_repo = code_root / "dst-repo"
+    (empty_repo / ".git").mkdir(parents=True)
+
     missing_root = tmp_path / "does-not-exist"
     save_settings(Settings(roots=[code_root, missing_root]), home=home)
-    return {"home": home, "repo": repo, "code_root": code_root}
+    return {"home": home, "repo": repo, "code_root": code_root, "empty_repo": empty_repo}
 
 
 @pytest.fixture
@@ -62,6 +65,22 @@ def test_state_shapes(client, polyglot):
     repo_loc = by_container[repo_key]
     assert repo_loc["label"] == "myrepo"
     assert set(repo_loc["frameworks"]) == {"claude", "kiro-ide", "kiro-cli", "codex"}
+
+
+def test_state_lists_asset_less_repo_as_a_destination(client, polyglot):
+    """A repo containing only .git (no assets) must still appear as a
+    location so the GUI can target it as a copy/translate destination —
+    the CLI's `cp --to <path>` already supports this."""
+    resp = client.get("/api/state")
+    assert resp.status_code == 200
+    body = resp.json()
+    by_container = {loc["container"]: loc for loc in body["locations"]}
+
+    empty_key = container_key(Container.repo(polyglot["empty_repo"]))
+    assert empty_key in by_container
+    empty_loc = by_container[empty_key]
+    assert empty_loc["label"] == "dst-repo"
+    assert empty_loc["frameworks"] == []
 
 
 def test_inventory_shapes_and_notices(client, polyglot):

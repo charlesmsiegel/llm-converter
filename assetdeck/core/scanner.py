@@ -25,6 +25,7 @@ ADAPTERS: list[type[Adapter]] = [
 class ScanResult:
     instances: list[AssetInstance] = field(default_factory=list)
     notices: list[str] = field(default_factory=list)
+    containers: list[Container] = field(default_factory=list)
 
 
 def _is_repo(path: Path, markers: set[str]) -> bool:
@@ -61,4 +62,5 @@ def scan(roots: list[Path], home: Path | None = None) -> ScanResult:
             discovered = adapter.discover(container)
             result.instances.extend(discovered.instances)
             result.notices.extend(discovered.notices)
+    result.containers = containers
     return result
