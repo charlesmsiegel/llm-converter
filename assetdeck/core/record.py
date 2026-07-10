@@ -25,6 +25,9 @@ class TranslationResult:
     # Set when the write succeeded but the destination instance could not be
     # re-found on disk — provenance is intentionally NOT recorded in that case.
     discovery_warning: str | None = None
+    # Mirrors ExecutionResult.stale: True only for a preimage-verification
+    # (staleness) refusal, so callers can map that — and only that — to 409.
+    stale: bool = False
 
 
 def discover_dest_instance(ws: WriteSet, dest_container: Container,
@@ -54,7 +57,7 @@ def provenance_record_translation(ws: WriteSet, source: AssetInstance,
     instance is found — never opened/closed here, callers own its lifetime."""
     result = execute_writes(ws.files, store=None, preimages=ws.preimages)
     if not result.ok:
-        return TranslationResult(ok=False, error=result.error)
+        return TranslationResult(ok=False, error=result.error, stale=result.stale)
 
     dest_inst = discover_dest_instance(ws, dest_container, target, home)
     if dest_inst is None:

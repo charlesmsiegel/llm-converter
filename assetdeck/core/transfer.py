@@ -151,6 +151,13 @@ class ExecutionResult:
     ok: bool
     error: str | None = None
     performed: list[str] = field(default_factory=list)
+    # True only when the failure is a preimage-verification refusal (a
+    # staleness race between plan-build and execute) — the one failure mode
+    # callers should map to 409 "rebuild the plan". Every other failure
+    # (disk full, permission denied, ROLLBACK INCOMPLETE) leaves this False
+    # so callers surface it honestly (500) instead of implying a rebuild
+    # would help.
+    stale: bool = False
 
 
 _STALE_SUFFIX = "changed on disk since the plan was built — rebuild the plan"
@@ -200,7 +207,7 @@ def execute_plan(plan: TransferPlan, store: ProvenanceStore | None = None,
                 if a.preimage is not None}
     error = _verify_preimages(preimages)
     if error is not None:
-        return ExecutionResult(ok=False, error=error)
+        return ExecutionResult(ok=False, error=error, stale=True)
 
     result = ExecutionResult(ok=True)
     backup_root = Path(tempfile.mkdtemp(prefix="assetdeck-rollback-"))
@@ -302,7 +309,7 @@ def execute_writes(files: dict[Path, bytes], store: ProvenanceStore | None = Non
     if preimages:
         error = _verify_preimages(preimages)
         if error is not None:
-            return ExecutionResult(ok=False, error=error)
+            return ExecutionResult(ok=False, error=error, stale=True)
     ordered = sorted(files.items(), key=lambda kv: kv[0].as_posix())
     result = ExecutionResult(ok=True)
     backup_root = Path(tempfile.mkdtemp(prefix="assetdeck-rollback-"))

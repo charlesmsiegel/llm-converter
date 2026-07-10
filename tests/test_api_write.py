@@ -150,6 +150,31 @@ def test_execute_after_source_mutation_409(client, repos):
     assert not (repos["dst"] / ".claude").exists()
 
 
+def test_execute_write_failure_maps_to_500_not_409(client, repos, monkeypatch):
+    """A non-staleness execution failure (e.g. disk full, ROLLBACK
+    INCOMPLETE) must NOT be reported as 409 "stale" — that implies rebuilding
+    the plan would help, which is false for a real write error. It must
+    surface as 500 with the actual error string."""
+    src_key = container_key(Container.repo(repos["src"]))
+    dst_key = container_key(Container.repo(repos["dst"]))
+    plan_body = {
+        "op": "copy", "source": _sel(src_key, "skill", "port-me"),
+        "dest_container": dst_key, "target_framework": None}
+    token = client.post("/api/plan", json=plan_body).json()["token"]
+
+    import shutil
+
+    def explode(src_arg, dst_arg, **kw):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(shutil, "copytree", explode)
+
+    resp = client.post("/api/execute", json={
+        **plan_body, "token": token, "confirm": True})
+    assert resp.status_code == 500
+    assert "disk full" in resp.json()["error"]
+
+
 def test_translate_end_to_end_with_notes(client, repos):
     src_key = container_key(Container.repo(repos["src"]))
     dst_key = container_key(Container.repo(repos["dst"]))

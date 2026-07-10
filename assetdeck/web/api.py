@@ -206,7 +206,7 @@ def create_app(home: Path | None = None) -> FastAPI:
         if op in ("copy", "move"):
             try:
                 plan = build_plan(source, dest_container, move=(op == "move"), home=home)
-            except TransferError as e:
+            except (TransferError, OSError) as e:
                 raise PlanRefused(str(e))
             preimages = {a.dest_path.as_posix(): (a.preimage or "")
                         for a in plan.actions}
@@ -230,7 +230,7 @@ def create_app(home: Path | None = None) -> FastAPI:
             raise PlanRefused(f"unknown target_framework: {target_str!r}")
         try:
             ws = from_ir(to_ir(source, home=home), target, dest_container, home=home)
-        except (TranslationError, SurgeryError) as e:
+        except (TranslationError, SurgeryError, OSError) as e:
             raise PlanRefused(str(e))
         if writes_only_source_file(ws, source):
             raise PlanRefused("source and destination are the same file")
@@ -273,15 +273,22 @@ def create_app(home: Path | None = None) -> FastAPI:
             if bundle.op in ("copy", "move"):
                 result = execute_plan(bundle.transfer_plan, store=store, home=home)
                 if not result.ok:
+                    # Only a staleness refusal ("rebuild the plan") is a
+                    # client-actionable 409; any other failure (disk full,
+                    # ROLLBACK INCOMPLETE, ...) is a real server-side error —
+                    # surfaced as 500 with the actual message, never disguised
+                    # as "stale" (see ExecutionResult.stale).
+                    status = 409 if result.stale else 500
                     return JSONResponse(
-                        status_code=409, content={"error": result.error})
+                        status_code=status, content={"error": result.error})
                 return {"ok": True, "performed": result.performed}
 
             result = provenance_record_translation(
                 bundle.write_set, bundle.source, bundle.dest_container,
                 bundle.target, bundle.warnings, store, home=home)
             if not result.ok:
-                return JSONResponse(status_code=409, content={"error": result.error})
+                status = 409 if result.stale else 500
+                return JSONResponse(status_code=status, content={"error": result.error})
             performed = list(result.performed)
             if result.discovery_warning:
                 performed.append(f"warning: {result.discovery_warning}")
@@ -421,7 +428,7 @@ def _export_preview(instance: AssetInstance, home: Path | None) -> dict:
     try:
         ir = to_ir(instance, home=home)
         ir_error: str | None = None
-    except (TranslationError, SurgeryError) as e:
+    except (TranslationError, SurgeryError, OSError) as e:
         ir = None
         ir_error = str(e)
 
@@ -441,7 +448,7 @@ def _export_preview(instance: AssetInstance, home: Path | None) -> dict:
                 "notes": ws.report.lines(),
                 "error": None,
             }
-        except (TranslationError, SurgeryError) as e:
+        except (TranslationError, SurgeryError, OSError) as e:
             preview[fw.value] = {
                 "ok": False, "files": [], "notes": [], "error": str(e)}
     return preview
