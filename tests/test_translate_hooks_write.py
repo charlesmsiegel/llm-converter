@@ -165,10 +165,23 @@ def test_kiro_ide_legacy_same_framework_no_name_injected(tmp_path):
     ws = from_ir(to_ir(inst), Framework.KIRO_IDE, dest_container)
 
     [dest_path] = ws.files.keys()
-    written = json.loads(ws.files[dest_path].decode())["hooks"][0]
+    # Legacy same-framework writes must land as a valid standalone
+    # `.kiro.hook` file (raw fragment, verbatim) — not wrapped in the
+    # aggregated {version, hooks[]} shape, which KiroIdeAdapter's legacy
+    # discovery (`_legacy_hook`) never reads.
+    assert dest_path.name.endswith(".kiro.hook")
+    written = json.loads(ws.files[dest_path].decode())
     assert "name" not in written
     assert hash_json_fragment(written) == hash_json_fragment(data)
-    assert ws.dest_name == f"{dest_path.name}:0"
+
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    dest_path.write_bytes(ws.files[dest_path])
+    from assetdeck.core.adapters.kiro_ide import KiroIdeAdapter
+    discovered = KiroIdeAdapter(home=tmp_path).discover(dest_container)
+    [written_inst] = [i for i in discovered.instances if i.kind is AssetKind.HOOK]
+    assert ws.dest_name == written_inst.name
+    round_tripped = to_ir(written_inst)
+    assert round_tripped.fragment == data
 
 
 def test_kiro_cli_agent_spawn_to_claude_notes_provenance(tmp_path):

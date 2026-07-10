@@ -24,11 +24,14 @@ crossing between them (or writing back to the same framework) is a plain
 gate that's skipped for same-framework writes (a same-framework copy isn't a
 translation, so a framework-specific event like codex's PermissionRequest is
 never a loss). KIRO_IDE has no shared config file to append into, so writing
-there always creates a fresh standalone aggregated file
-(`.kiro/hooks/assetdeck-{slug}.json`) rather than growing an existing one.
-KIRO_CLI hooks live embedded in a specific agent's JSON and there is no
-freestanding attachment point to write into, so that direction always
-refuses (LOSSY-8)."""
+an aggregated entry there always creates a fresh standalone file
+(`.kiro/hooks/assetdeck-{slug}.json`) rather than growing an existing one; a
+same-framework *legacy* `.kiro.hook` source (no `trigger`/`action` shape) is
+instead copied back out verbatim as another standalone legacy file
+(`.kiro/hooks/assetdeck-{slug}.kiro.hook`), since the aggregated shape can't
+represent it. KIRO_CLI hooks live embedded in a specific agent's JSON and
+there is no freestanding attachment point to write into, so that direction
+always refuses (LOSSY-8)."""
 from __future__ import annotations
 
 import json
@@ -273,6 +276,31 @@ def _handlers_and_matcher(fragment: dict) -> tuple[list, object]:
     return [fragment], None
 
 
+def _is_legacy_kiro_fragment(fragment: dict) -> bool:
+    """Legacy `*.kiro.hook` fragments carry `when`/`then`, never `trigger`
+    (that's the aggregated dialect's field) — see module docstring."""
+    return "trigger" not in fragment and (
+        "when" in fragment or "then" in fragment)
+
+
+def _write_kiro_ide_legacy(ir: HookIR, adapter: KiroIdeAdapter,
+                           dest_container: Container, slug: str,
+                           ws: WriteSet) -> WriteSet:
+    """A same-framework legacy `.kiro.hook` source has no `trigger`/`action`
+    shape at all — write it back as a standalone legacy file, verbatim, so
+    KiroIdeAdapter's own legacy discovery (`_legacy_hook`) reads it right
+    back (fragment identity via `hash_json_fragment`)."""
+    path = adapter.hooks_dir(dest_container) / f"assetdeck-{slug}.kiro.hook"
+    ws.report.add(
+        "mapped", f"{ir.event} (verbatim, same framework, legacy .kiro.hook)")
+    ws.files[path] = (json.dumps(dict(ir.fragment), indent=2) + "\n").encode("utf-8")
+    ws.dest_kind = AssetKind.HOOK
+    stem = path.name[: -len(".kiro.hook")]
+    name = ir.fragment.get("name")
+    ws.dest_name = name if isinstance(name, str) and name else stem
+    return ws
+
+
 def _write_kiro_ide(ir: HookIR, dest_container: Container,
                     home: Path | None) -> WriteSet:
     _require_cross_framework_event(ir, Framework.KIRO_IDE)
@@ -280,6 +308,11 @@ def _write_kiro_ide(ir: HookIR, dest_container: Container,
     _note_agent_spawn_provenance(ir, ws)
     adapter = KiroIdeAdapter(home=home)
     slug = _slugify(ir.source_name)
+
+    if (ir.source_framework == Framework.KIRO_IDE.value
+            and _is_legacy_kiro_fragment(ir.fragment)):
+        return _write_kiro_ide_legacy(ir, adapter, dest_container, slug, ws)
+
     path = adapter.hooks_dir(dest_container) / f"assetdeck-{slug}.json"
 
     if ir.source_framework == Framework.KIRO_IDE.value:
