@@ -1,0 +1,58 @@
+from assetdeck.core.model import AssetKind, Container
+from assetdeck.core.scanner import scan
+
+
+def make_repo_with_skill(root, repo_name, skill_name):
+    skill = root / repo_name / ".claude" / "skills" / skill_name
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text(f"---\nname: {skill_name}\ndescription: d\n---\nX.\n")
+
+
+def test_scans_repos_under_root_plus_global(tmp_path):
+    root = tmp_path / "github"
+    home = tmp_path / "home"
+    make_repo_with_skill(root, "repo-a", "skill-a")
+    make_repo_with_skill(root, "repo-b", "skill-b")
+    gskill = home / ".claude" / "skills" / "gskill"
+    gskill.mkdir(parents=True)
+    (gskill / "SKILL.md").write_text("---\nname: gskill\ndescription: d\n---\nG.\n")
+
+    result = scan([root], home=home)
+    skills = {(i.container.label, i.name) for i in result.instances
+              if i.kind is AssetKind.SKILL}
+    assert skills == {("repo-a", "skill-a"), ("repo-b", "skill-b"), ("global", "gskill")}
+
+
+def test_dirs_without_markers_are_not_repos(tmp_path):
+    root = tmp_path / "github"
+    (root / "random-folder").mkdir(parents=True)
+    result = scan([root], home=tmp_path / "home")
+    assert result.instances == []
+
+
+def test_git_marker_alone_makes_a_repo_but_yields_no_assets(tmp_path):
+    root = tmp_path / "github"
+    (root / "plain" / ".git").mkdir(parents=True)
+    result = scan([root], home=tmp_path / "home")
+    assert result.instances == []
+    assert result.notices == []
+
+
+def test_missing_root_is_a_notice(tmp_path):
+    result = scan([tmp_path / "nope"], home=tmp_path / "home")
+    assert result.instances == []
+    assert any("nope" in n for n in result.notices)
+
+
+def test_same_content_hashes_identically_across_repos(tmp_path):
+    root = tmp_path / "github"
+    make_repo_with_skill(root, "repo-a", "same-skill")
+    make_repo_with_skill(root, "repo-b", "same-skill")
+    # identical name+description content written by helper differs only per skill name,
+    # so write identical bodies explicitly:
+    for r in ("repo-a", "repo-b"):
+        (root / r / ".claude" / "skills" / "same-skill" / "SKILL.md").write_text(
+            "---\nname: same-skill\ndescription: d\n---\nSame.\n")
+    result = scan([root], home=tmp_path / "home")
+    hashes = {i.content_hash for i in result.instances if i.name == "same-skill"}
+    assert len(hashes) == 1
