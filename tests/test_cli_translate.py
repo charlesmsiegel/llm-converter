@@ -1,3 +1,5 @@
+import json
+
 from assetdeck.cli import main
 from assetdeck.core.settings import Settings, save_settings
 
@@ -103,6 +105,50 @@ def test_translate_then_status_shows_unchanged_not_untracked(tmp_path, capsys):
         assert rec.content_hash == dst_inst.content_hash
     finally:
         store.close()
+
+
+def test_translate_malformed_dest_hook_settings_refused_cleanly(tmp_path, capsys):
+    root = tmp_path / "github"
+    src_claude = root / "src-repo" / ".claude"
+    src_claude.mkdir(parents=True)
+    (src_claude / "settings.json").write_text(json.dumps({
+        "hooks": {"PreToolUse": [
+            {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo hi"}]}]}}))
+    dst_claude = root / "dst-repo" / ".claude"
+    dst_claude.mkdir(parents=True)
+    dst_claude.joinpath("settings.json").write_text("{not valid json")
+    save_settings(Settings(roots=[root]), home=tmp_path)
+
+    for extra in ([], ["--yes"]):
+        rc = main(["--home", str(tmp_path), "translate", "hook",
+                   "settings.json:PreToolUse[0]",
+                   "--from", str(root / "src-repo"), "--to", str(root / "dst-repo"),
+                   "--to-framework", "claude"] + extra)
+        err = capsys.readouterr().err
+        assert rc == 2
+        assert err.startswith("error:")
+        assert "Traceback" not in err
+
+
+def test_translate_mcp_null_env_value_refused_cleanly_toward_codex(tmp_path, capsys):
+    root = tmp_path / "github"
+    src = root / "src-repo"
+    src.mkdir(parents=True)
+    (src / ".git").mkdir()
+    (src / ".mcp.json").write_text(json.dumps(
+        {"mcpServers": {"broken": {"command": "npx", "env": {"A": None}}}}))
+    dst = root / "dst-repo"
+    (dst / ".git").mkdir(parents=True)
+    save_settings(Settings(roots=[root]), home=tmp_path)
+
+    for extra in ([], ["--yes"]):
+        rc = main(["--home", str(tmp_path), "translate", "mcp_server", "broken",
+                   "--from", str(src), "--to", str(dst),
+                   "--to-framework", "codex"] + extra)
+        err = capsys.readouterr().err
+        assert rc == 2
+        assert err.startswith("error:")
+        assert "Traceback" not in err
 
 
 def test_translate_context_rename_records_dest_identity(tmp_path):

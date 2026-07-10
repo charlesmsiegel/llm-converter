@@ -85,9 +85,28 @@ def test_toml_upsert_malformed_toml_raises():
         toml_upsert(b"this is not [[[ valid toml", ["mcp_servers"], "github", {"command": "npx"})
 
 
+def test_toml_upsert_null_value_raises_surgery_error_naming_key():
+    with pytest.raises(SurgeryError, match="env"):
+        toml_upsert(None, ["mcp_servers"], "github",
+                    {"command": "npx", "env": {"A": None}})
+
+
 def test_invalid_encoding_raises_surgery_error():
     with pytest.raises(SurgeryError):
         json_upsert(b'{"a": "caf\xc3', ["a"], "b", {})
+
+
+def test_json_upsert_refuses_utf16_encoded_bytes():
+    original = json_upsert(None, ["mcpServers"], "x", {}).decode()
+    utf16 = original.encode("utf-16")  # includes a UTF-16 BOM by default
+    with pytest.raises(SurgeryError, match="not plain UTF-8"):
+        json_upsert(utf16, ["mcpServers"], "github", {"command": "npx"})
+
+
+def test_json_upsert_refuses_utf8_bom():
+    bommed = b"\xef\xbb\xbf" + b'{"mcpServers": {}}'
+    with pytest.raises(SurgeryError, match="not plain UTF-8"):
+        json_upsert(bommed, ["mcpServers"], "github", {"command": "npx"})
 
 
 def test_json_upsert_replacing_key_preserves_sibling_order():

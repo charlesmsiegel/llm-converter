@@ -9,6 +9,7 @@ from assetdeck.core.ir import TranslationError
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 from assetdeck.core.scanner import ADAPTERS, scan
 from assetdeck.core.settings import SettingsError, load_settings, save_settings
+from assetdeck.core.surgery import SurgeryError
 from assetdeck.core.transfer import (
     build_plan, dest_container_warnings, execute_plan, execute_writes, TransferError)
 from assetdeck.core.provenance import ProvenanceStore, instance_identity
@@ -169,7 +170,7 @@ def _cmd_translate(args) -> int:
     try:
         ws = from_ir(to_ir(source, home=args.home), target, dest_container,
                      home=args.home)
-    except TranslationError as e:
+    except (TranslationError, SurgeryError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     if _writes_only_the_source_file(ws, source):
