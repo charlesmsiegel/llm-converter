@@ -103,3 +103,17 @@ Suite after: ~244. Commit: `feat: assetdeck serve`.
 - No mutation without token-bound confirm; stale plans refused (409) both at token and preimage level.
 - Web layer contains zero framework knowledge and zero business logic.
 - README updated: Status section flips from "design phase" to working CLI + GUI usage (`pipx install -e .`, `assetdeck serve`); spec §6 marked implemented-as-skeleton with visual pass deferred.
+
+## Plan errata & follow-ups (from execution)
+
+- Fixed during execution: post-execute action-state reset + null guards; drawer
+  closes on tab switch + keyboard rows; empty repos appear as destinations
+  (found via live browser drive); trusted-host guard (DNS rebinding); tokens
+  bind source content hash; honest 409-vs-500 error mapping; graceful OSError
+  in previews; framework threading for drawer/adopt; LOSSY history highlight.
+- **Backlog (GUI v2 / visual pass):** server-rendered diffs for cell pairs and
+  overwrite confirms (needs a core diff helper); config before/after snippets
+  in confirm dialogs; drag-and-drop between panes; /api/meta for
+  framework/kind lists (removes hardcoded JS arrays); settings surface for
+  roots in the GUI; favicon; CRLF-only dest edits pass preimage checks
+  (hash normalization — comment-level acknowledgment).
