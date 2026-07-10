@@ -40,3 +40,14 @@ def test_ls_kind_filter(tmp_path, capsys):
 def test_ls_with_no_roots_hints(tmp_path, capsys):
     assert main(["--home", str(tmp_path), "ls"]) == 0
     assert "roots --add" in capsys.readouterr().err
+
+
+def test_malformed_config_is_a_clean_error(tmp_path, capsys):
+    from assetdeck.core.settings import settings_path
+
+    p = settings_path(home=tmp_path)
+    p.parent.mkdir(parents=True)
+    p.write_text('{"roots": "not-a-list"}')
+    assert main(["--home", str(tmp_path), "ls"]) == 1
+    err = capsys.readouterr().err
+    assert "bad assetdeck config" in err

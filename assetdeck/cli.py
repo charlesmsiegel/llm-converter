@@ -7,7 +7,7 @@ from pathlib import Path
 
 from assetdeck.core.model import AssetKind
 from assetdeck.core.scanner import scan
-from assetdeck.core.settings import Settings, load_settings, save_settings
+from assetdeck.core.settings import Settings, SettingsError, load_settings, save_settings
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -23,9 +23,13 @@ def main(argv: list[str] | None = None) -> int:
     ls_p.add_argument("--kind", choices=[k.value for k in AssetKind], default=None)
 
     args = parser.parse_args(argv)
-    if args.command == "roots":
-        return _cmd_roots(args)
-    return _cmd_ls(args)
+    try:
+        if args.command == "roots":
+            return _cmd_roots(args)
+        return _cmd_ls(args)
+    except SettingsError as e:
+        print(f"error: bad assetdeck config — {e}", file=sys.stderr)
+        return 1
 
 
 def _cmd_roots(args: argparse.Namespace) -> int:
