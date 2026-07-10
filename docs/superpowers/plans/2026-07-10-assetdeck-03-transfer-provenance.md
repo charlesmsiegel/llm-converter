@@ -1228,3 +1228,19 @@ Dispatch: extend the existing try-block dispatch with `cp`/`status`/`adopt` → 
 - `cp` without `--yes` never writes; with `--yes` in tmp fixtures copies/moves/overwrites with rollback proven by fault injection.
 - Provenance DB decorates only; never trusted over disk; defunct reconciliation works.
 - Carry-forwards: config-embedded transfer and cross-framework transfer explicitly refused with messages naming Plan 4.
+
+## Plan errata & follow-ups (from execution)
+
+- Plan sample code bugs fixed during execution: `with_suffix(".md")` name
+  corruption (`1017d7d`); rollback not exception-safe (`bab50ce`, `b7afa6b`);
+  post-review batch (`625e15c`..`5adbede`): move-deletion disclosure,
+  provenance-recording guard, --framework validation, ancestry guard,
+  deterministic + resurrecting reconcile.
+- **Deferred to Plan 4:** adapter-owned `dest_warnings()` hook so Codex plans
+  warn about the trust-gate re-prompt (CLAUDE.md gotcha); uniform notice for
+  wrong-shape hooks[trigger] values.
+- **Deferred to Plan 5:** sqlite check_same_thread strategy for the web layer;
+  Container.label basename collision in UI views; atomic save_settings;
+  status view should surface scan notices.
+- **Backlog:** symlink fidelity in _copy/_force_remove; operations() should
+  return newest-first; direct unit test for the cross-framework refusal branch.
