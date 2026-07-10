@@ -50,3 +50,6 @@ def _ir_kind(ir) -> AssetKind:
     from assetdeck.core.ir import AgentIR, CommandIR, ContextIR, SkillIR
     return {SkillIR: AssetKind.SKILL, ContextIR: AssetKind.CONTEXT,
             CommandIR: AssetKind.COMMAND, AgentIR: AssetKind.AGENT}[type(ir)]
+
+
+from assetdeck.core.translate import skills as _skills  # noqa: E402,F401  (registration)
