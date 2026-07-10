@@ -48,6 +48,20 @@ def _adapter_for(target: Framework, home: Path | None):
     return CodexAdapter(home=home)
 
 
+def _note_dropped_frontmatter(ir: CommandIR, ws: WriteSet,
+                              emitted: frozenset[str]) -> None:
+    dropped = sorted(k for k in ir.frontmatter if k not in emitted)
+    if dropped:
+        ws.report.add(
+            "dropped",
+            f"{ir.name}: unmapped frontmatter keys dropped: {dropped}",
+            issue="LOSSY-9")
+
+
+_PROMPT_EMITTED_KEYS = frozenset({"description", "argument-hint"})
+_CODEX_EMITTED_KEYS = frozenset({"description"})
+
+
 def _write_prompt(target: Framework):
     def writer(ir: CommandIR, dest_container: Container,
                home: Path | None) -> WriteSet:
@@ -67,6 +81,7 @@ def _write_prompt(target: Framework):
         ws.files[dest] = text.encode("utf-8")
         ws.report.add("mapped", f"{ir.name} -> {target.value} command prompt")
         ws.report.add("mapped", "placeholders passed through")
+        _note_dropped_frontmatter(ir, ws, _PROMPT_EMITTED_KEYS)
         return ws
     return writer
 
@@ -94,6 +109,7 @@ def _write_codex(ir: CommandIR, dest_container: Container,
         "dropped",
         "codex has no native command kind; wrapped as a skill",
         issue="LOSSY-6")
+    _note_dropped_frontmatter(ir, ws, _CODEX_EMITTED_KEYS)
     return ws
 
 

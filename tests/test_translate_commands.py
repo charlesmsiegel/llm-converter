@@ -79,3 +79,17 @@ def test_codex_command_to_repo_falls_back_to_skill_wrap(tmp_path):
     dest = (tmp_path / "dst").resolve() / ".agents" / "skills" / "review" / "SKILL.md"
     assert dest in ws.files
     assert any(n.level == "kind-change" for n in ws.report.notes)
+
+
+def test_dropped_frontmatter_keys_reported(tmp_path):
+    text = ("---\ndescription: fixes issues\nallowed-tools: [Bash]\n---\n"
+            "Fix $ARGUMENTS.\n")
+    inst = cmd_instance(tmp_path, text)
+    ws_kiro = from_ir(to_ir(inst), Framework.KIRO_CLI,
+                      Container.repo(tmp_path / "dst1"))
+    assert any(n.level == "dropped" and "allowed-tools" in n.detail
+              and n.issue == "LOSSY-9" for n in ws_kiro.report.notes)
+    ws_codex = from_ir(to_ir(inst), Framework.CODEX,
+                       Container.repo(tmp_path / "dst2"))
+    assert any(n.level == "dropped" and "allowed-tools" in n.detail
+              and n.issue == "LOSSY-9" for n in ws_codex.report.notes)
