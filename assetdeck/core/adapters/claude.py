@@ -1,10 +1,11 @@
 """Claude Code adapter. Owns every Claude path and format quirk."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from assetdeck.core.adapters.base import Adapter, DiscoveryResult
-from assetdeck.core.hashing import hash_dir, hash_file
+from assetdeck.core.hashing import hash_dir, hash_file, hash_json_fragment
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 
 _FRAMEWORKS = frozenset({Framework.CLAUDE})
@@ -23,6 +24,8 @@ class ClaudeAdapter(Adapter):
         self._discover_md_tree(base / "agents", AssetKind.AGENT, container, result)
         self._discover_md_tree(base / "commands", AssetKind.COMMAND, container, result)
         self._discover_context(base, container, result)
+        self._discover_hooks(base, container, result)
+        self._discover_mcp(container, result)
         return result
 
     def _base_dir(self, container: Container) -> Path:
@@ -83,3 +86,50 @@ class ClaudeAdapter(Adapter):
                 return
             result.instances.append(self._instance(
                 AssetKind.CONTEXT, "CLAUDE.md", container, path, content_hash))
+
+    def _read_json(self, path: Path, result: DiscoveryResult) -> dict | None:
+        if not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as e:
+            result.notices.append(f"{path}: unreadable JSON ({e}) — skipped")
+            return None
+        if not isinstance(data, dict):
+            result.notices.append(f"{path}: expected a JSON object — skipped")
+            return None
+        return data
+
+    def _discover_hooks(self, base: Path, container: Container,
+                        result: DiscoveryResult) -> None:
+        for filename in ("settings.json", "settings.local.json"):
+            path = base / filename
+            data = self._read_json(path, result)
+            if data is None:
+                continue
+            hooks = data.get("hooks")
+            if not isinstance(hooks, dict):
+                continue
+            for event, entries in sorted(hooks.items()):
+                if not isinstance(entries, list):
+                    continue
+                for i, entry in enumerate(entries):
+                    result.instances.append(self._instance(
+                        AssetKind.HOOK, f"{filename}:{event}[{i}]", container,
+                        path, hash_json_fragment(entry)))
+
+    def _discover_mcp(self, container: Container, result: DiscoveryResult) -> None:
+        if container.is_global:
+            path = self._home / ".claude.json"
+        else:
+            path = container.repo_path / ".mcp.json"
+        data = self._read_json(path, result)
+        if data is None:
+            return
+        servers = data.get("mcpServers")
+        if not isinstance(servers, dict):
+            return
+        for server_id, cfg in sorted(servers.items()):
+            result.instances.append(self._instance(
+                AssetKind.MCP_SERVER, server_id, container,
+                path, hash_json_fragment(cfg)))
