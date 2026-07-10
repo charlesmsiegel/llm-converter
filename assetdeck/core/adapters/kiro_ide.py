@@ -89,7 +89,9 @@ class KiroIdeAdapter(Adapter):
         if not isinstance(hooks, list):
             return
         for i, hook in enumerate(hooks):
-            label = hook.get("name") if isinstance(hook, dict) else None
+            label = None
+            if isinstance(hook, dict) and isinstance(hook.get("name"), str):
+                label = hook["name"]
             result.instances.append(self._instance(
                 AssetKind.HOOK, f"{f.name}:{label or i}", container, f,
                 hash_json_fragment(hook)))

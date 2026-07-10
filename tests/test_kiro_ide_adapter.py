@@ -47,3 +47,14 @@ def test_malformed_hook_file_is_a_notice(tmp_path):
     result = KiroIdeAdapter().discover(Container.repo(tmp_path))
     assert result.instances == []
     assert any("bad.kiro.hook" in n for n in result.notices)
+
+
+def test_non_string_hook_name_falls_back_to_index(tmp_path):
+    hooks = tmp_path / ".kiro" / "hooks"
+    hooks.mkdir(parents=True)
+    (hooks / "odd.json").write_text(json.dumps(
+        {"version": "v1", "hooks": [{"name": 3, "trigger": "Stop",
+                                     "action": {"type": "command", "command": "x"}}]}))
+    result = KiroIdeAdapter().discover(Container.repo(tmp_path))
+    (hook,) = [i for i in result.instances if i.kind is AssetKind.HOOK]
+    assert hook.name == "odd.json:0"
