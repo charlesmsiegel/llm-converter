@@ -117,6 +117,32 @@ def test_field_renames_transformed_notes(tmp_path):
     assert len(transformed) == 3
 
 
+def test_codex_reverse_field_mapping_to_claude(tmp_path):
+    src = tmp_path / "src" / ".codex" / "config.toml"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    src.write_text(
+        '[mcp_servers.github]\n'
+        'command = "npx"\n'
+        'http_headers = { "X-Api-Key" = "abc" }\n'
+        'disabled_tools = ["dangerous"]\n'
+        'enabled = false\n'
+        'startup_timeout_sec = 10\n')
+    inst = _instance(src, "github", Framework.CODEX, Container.repo(tmp_path / "src"))
+    dest_container = Container.repo(tmp_path / "dst")
+
+    ws = from_ir(to_ir(inst), Framework.CLAUDE, dest_container)
+
+    dest_config = dest_container.repo_path / ".mcp.json"
+    written = json.loads(ws.files[dest_config].decode())["mcpServers"]["github"]
+    assert written["headers"] == {"X-Api-Key": "abc"}
+    assert written["disabledTools"] == ["dangerous"]
+    assert written["disabled"] is True
+    assert "startup_timeout_sec" not in written
+    dropped = [n for n in ws.report.notes if n.issue == "LOSSY-5"]
+    assert len(dropped) == 1
+    assert "startup_timeout_sec" in dropped[0].detail
+
+
 def test_replaces_existing_server_gets_transformed_note(tmp_path):
     cfg = {"command": "npx"}
     inst = _claude_source(tmp_path, {"github": cfg})

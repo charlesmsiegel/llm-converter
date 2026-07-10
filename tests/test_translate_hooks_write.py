@@ -251,6 +251,16 @@ def test_settings_local_json_source_promotion_note(tmp_path):
         for n in ws.report.notes)
 
 
+def test_kiro_ide_legacy_file_edited_to_claude_refused_lossy3(tmp_path):
+    data = {"when": {"type": "fileEdited"},
+             "then": {"type": "askAgent", "prompt": "review"}}
+    inst = _kiro_ide_legacy_source(tmp_path, data, "on-edit")
+    dest_container = Container.repo(tmp_path / "dst")
+
+    with pytest.raises(TranslationError, match="LOSSY-3"):
+        from_ir(to_ir(inst), Framework.CLAUDE, dest_container)
+
+
 def test_kiro_cli_agent_spawn_to_claude_notes_provenance(tmp_path):
     entry = {"command": "echo hi"}
     inst = _kiro_cli_source(tmp_path, "agentSpawn", entry)
