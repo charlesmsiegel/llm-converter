@@ -79,3 +79,23 @@ def test_same_framework_verbatim(tmp_path):
     ws = from_ir(to_ir(inst), Framework.CLAUDE, Container.repo(tmp_path / "dst"))
     dest = (tmp_path / "dst").resolve() / ".claude" / "agents" / "reviewer.md"
     assert ws.files[dest].decode() == MD
+
+
+def test_kiro_cli_json_same_framework_verbatim(tmp_path):
+    src = json.dumps({"name": "deploy", "description": "deploys",
+                      "prompt": "You deploy.", "toolAliases": {"x": "y"}})
+    inst = agent_instance(tmp_path, ".kiro/agents/deploy.json", src,
+                          Framework.KIRO_CLI, name="deploy")
+    ws = from_ir(to_ir(inst), Framework.KIRO_CLI, Container.repo(tmp_path / "dst"))
+    dest = (tmp_path / "dst").resolve() / ".kiro" / "agents" / "deploy.json"
+    assert ws.files[dest].decode() == src
+
+
+def test_codex_toml_same_framework_verbatim(tmp_path):
+    src = ('name = "researcher"\ndeveloper_instructions = "You research."\n'
+          'model_reasoning_effort = "high"\n')
+    inst = agent_instance(tmp_path, ".codex/agents/researcher.toml", src,
+                          Framework.CODEX, name="researcher")
+    ws = from_ir(to_ir(inst), Framework.CODEX, Container.repo(tmp_path / "dst"))
+    dest = (tmp_path / "dst").resolve() / ".codex" / "agents" / "researcher.toml"
+    assert ws.files[dest].decode() == src

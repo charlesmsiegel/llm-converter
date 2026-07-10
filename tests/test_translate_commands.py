@@ -52,6 +52,25 @@ def test_same_framework_verbatim(tmp_path):
     assert ws.files[dest].decode() == text
 
 
+def kiro_cli_cmd_instance(tmp_path, text="---\ndescription: d\n---\nRun $ARGUMENTS.\n"):
+    p = tmp_path / "src" / ".kiro" / "prompts" / "fix-issue.md"
+    p.parent.mkdir(parents=True)
+    p.write_text(text, encoding="utf-8")
+    return AssetInstance(
+        kind=AssetKind.COMMAND, name="fix-issue",
+        container=Container.repo(tmp_path / "src"),
+        frameworks=frozenset({Framework.KIRO_CLI}), path=p.resolve(),
+        content_hash="h")
+
+
+def test_kiro_cli_same_framework_verbatim(tmp_path):
+    text = "---\ndescription: d\n---\nRun $ARGUMENTS.\n"
+    inst = kiro_cli_cmd_instance(tmp_path, text)
+    ws = from_ir(to_ir(inst), Framework.KIRO_CLI, Container.repo(tmp_path / "dst"))
+    dest = (tmp_path / "dst").resolve() / ".kiro" / "prompts" / "fix-issue.md"
+    assert ws.files[dest].decode() == text
+
+
 def codex_cmd_instance(tmp_path, home):
     p = home / ".codex" / "prompts" / "review.md"
     p.parent.mkdir(parents=True)
