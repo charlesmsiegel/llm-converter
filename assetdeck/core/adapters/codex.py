@@ -40,7 +40,7 @@ class CodexAdapter(Adapter):
                 self._home / ".agents" / "skills", container, result, seen=set())
             self._discover_skill_dir(
                 self._home / ".codex" / "skills", container, result,
-                seen=seen, legacy=True)
+                seen=seen)
             self._discover_md_files(
                 self._home / ".codex" / "prompts", AssetKind.COMMAND,
                 container, result)
@@ -59,8 +59,7 @@ class CodexAdapter(Adapter):
         return result
 
     def _discover_skill_dir(self, skills_dir: Path, container: Container,
-                            result: DiscoveryResult, seen: set[str],
-                            legacy: bool = False) -> set[str]:
+                            result: DiscoveryResult, seen: set[str]) -> set[str]:
         if not skills_dir.is_dir():
             return seen
         try:
