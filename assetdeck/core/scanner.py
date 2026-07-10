@@ -25,7 +25,7 @@ def _is_repo(path: Path) -> bool:
 def scan(roots: list[Path], home: Path | None = None) -> ScanResult:
     result = ScanResult()
     containers = [Container.global_scope()]
-    for root in roots:
+    for root in dict.fromkeys(r.resolve() for r in roots):
         if not root.is_dir():
             result.notices.append(f"{root}: scan root does not exist — skipped")
             continue

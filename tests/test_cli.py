@@ -15,6 +15,13 @@ def test_roots_add_and_list(tmp_path, capsys):
     assert str(tmp_path / "github") in capsys.readouterr().out
 
 
+def test_roots_add_is_idempotent(tmp_path):
+    root = str(tmp_path / "github")
+    assert main(["--home", str(tmp_path), "roots", "--add", root]) == 0
+    assert main(["--home", str(tmp_path), "roots", "--add", root]) == 0
+    assert load_settings(home=tmp_path).roots == [(tmp_path / "github").resolve()]
+
+
 def test_ls_prints_instances(tmp_path, capsys):
     root = tmp_path / "github"
     make_skill(root, "repo-a", "my-skill")

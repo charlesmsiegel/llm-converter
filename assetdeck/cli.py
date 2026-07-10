@@ -35,8 +35,10 @@ def main(argv: list[str] | None = None) -> int:
 def _cmd_roots(args: argparse.Namespace) -> int:
     settings = load_settings(home=args.home)
     if args.add is not None:
-        settings.roots.append(args.add.resolve())
-        save_settings(settings, home=args.home)
+        root = args.add.resolve()
+        if root not in settings.roots:
+            settings.roots.append(root)
+            save_settings(settings, home=args.home)
     for root in settings.roots:
         print(root)
     return 0

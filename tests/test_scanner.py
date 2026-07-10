@@ -44,6 +44,13 @@ def test_missing_root_is_a_notice(tmp_path):
     assert any("nope" in n for n in result.notices)
 
 
+def test_duplicate_roots_scan_once(tmp_path):
+    root = tmp_path / "github"
+    make_repo_with_skill(root, "repo-a", "skill-a")
+    result = scan([root, root], home=tmp_path / "home")
+    assert len([i for i in result.instances if i.name == "skill-a"]) == 1
+
+
 def test_same_content_hashes_identically_across_repos(tmp_path):
     root = tmp_path / "github"
     make_repo_with_skill(root, "repo-a", "same-skill")
