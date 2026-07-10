@@ -53,3 +53,69 @@ def test_translate_refusal_exits_2(tmp_path, capsys):
                "--to-framework", "kiro-ide"])
     assert rc == 2
     assert "LOSSY-7" in capsys.readouterr().err
+
+
+def test_translate_then_status_shows_unchanged_not_untracked(tmp_path, capsys):
+    root = seed(tmp_path)
+    rc = main(["--home", str(tmp_path), "translate", "skill", "port-me",
+               "--from", str(root / "src-repo"), "--to", str(root / "dst-repo"),
+               "--to-framework", "kiro-ide", "--yes"])
+    assert rc == 0
+    capsys.readouterr()  # discard translate output
+
+    rc = main(["--home", str(tmp_path), "status"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    dst_line = next(l for l in out.splitlines() if l.strip().startswith("dst-repo"))
+    assert "unchanged" in dst_line
+    assert "untracked" not in dst_line
+    assert "edited" not in dst_line
+
+    from assetdeck.core.model import AssetKind, Framework
+    from assetdeck.core.provenance import ProvenanceStore, instance_identity
+    from assetdeck.core.scanner import scan
+    from assetdeck.core.settings import load_settings
+
+    settings = load_settings(home=tmp_path)
+    result = scan(settings.roots, home=tmp_path)
+    dst_inst = next(
+        i for i in result.instances
+        if i.kind is AssetKind.SKILL and i.name == "port-me"
+        and Framework.KIRO_IDE in i.frameworks)
+    store = ProvenanceStore(home=tmp_path)
+    try:
+        rec = store.deployment(instance_identity(dst_inst))
+        assert rec is not None
+        assert not rec.defunct  # reconcile (run inside `status`) must not
+                                 # have marked the just-written destination
+        assert rec.content_hash == dst_inst.content_hash
+    finally:
+        store.close()
+
+
+def test_translate_context_rename_records_dest_identity(tmp_path):
+    root = seed(tmp_path)
+    (root / "src-repo" / "CLAUDE.md").write_text("# Notes\n")
+    rc = main(["--home", str(tmp_path), "translate", "context", "CLAUDE.md",
+               "--from", str(root / "src-repo"), "--to", str(root / "dst-repo"),
+               "--to-framework", "codex", "--yes"])
+    assert rc == 0
+
+    from assetdeck.core.model import AssetKind
+    from assetdeck.core.provenance import ProvenanceStore, instance_identity
+    from assetdeck.core.scanner import scan
+    from assetdeck.core.settings import load_settings
+
+    settings = load_settings(home=tmp_path)
+    result = scan(settings.roots, home=tmp_path)
+    dst_inst = next(
+        i for i in result.instances
+        if i.kind is AssetKind.CONTEXT and i.name == "AGENTS.md"
+        and i.container.repo_path == (root / "dst-repo").resolve())
+    store = ProvenanceStore(home=tmp_path)
+    try:
+        rec = store.deployment(instance_identity(dst_inst))
+        assert rec is not None
+        assert not rec.defunct
+    finally:
+        store.close()

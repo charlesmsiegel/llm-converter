@@ -135,6 +135,8 @@ def _write_md(target: Framework):
         ws.files[dest] = text.encode("utf-8")
         ws.report.add("mapped", f"{ir.name} -> {target.value} agent")
         _note_dropped(ir, ws)
+        ws.dest_kind = AssetKind.AGENT
+        ws.dest_name = ir.name
         return ws
     return writer
 
@@ -153,6 +155,8 @@ def _write_kiro_cli(ir: AgentIR, dest_container: Container,
     ws.files[dest] = json.dumps(data, indent=2).encode("utf-8")
     ws.report.add("mapped", f"{ir.name} -> {Framework.KIRO_CLI.value} agent")
     _note_dropped(ir, ws)
+    ws.dest_kind = AssetKind.AGENT
+    ws.dest_name = ir.name
     return ws
 
 
@@ -171,6 +175,8 @@ def _write_codex(ir: AgentIR, dest_container: Container,
     ws.files[dest] = tomlkit.dumps(doc).encode("utf-8")
     ws.report.add("mapped", f"{ir.name} -> {Framework.CODEX.value} agent")
     _note_dropped(ir, ws)
+    ws.dest_kind = AssetKind.AGENT
+    ws.dest_name = ir.name
     return ws
 
 
@@ -193,6 +199,8 @@ def _write(target: Framework):
             ws = WriteSet()
             ws.files[dest] = ir.raw.encode("utf-8")
             ws.report.add("mapped", f"{ir.name} (verbatim, same framework)")
+            ws.dest_kind = AssetKind.AGENT
+            ws.dest_name = ir.name
             return ws
         return cross_writer(ir, dest_container, home)
     return writer

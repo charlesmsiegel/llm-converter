@@ -6,6 +6,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from assetdeck.core.model import AssetKind
+
 
 class TranslationError(ValueError):
     pass
@@ -35,9 +37,17 @@ class TranslationReport:
 
 @dataclass
 class WriteSet:
-    """What a translation wants to write: absolute dest path → bytes."""
+    """What a translation wants to write: absolute dest path → bytes.
+
+    dest_kind/dest_name are stamped by the writer with the kind/name it
+    actually wrote (e.g. a command wrapped as a codex skill stamps
+    SKILL, not COMMAND) so callers can re-discover the written instance
+    on disk instead of guessing its identity from source-side knowledge.
+    """
     files: dict[Path, bytes] = field(default_factory=dict)
     report: TranslationReport = field(default_factory=TranslationReport)
+    dest_kind: AssetKind | None = None
+    dest_name: str | None = None
 
 
 @dataclass

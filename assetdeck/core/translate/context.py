@@ -116,6 +116,8 @@ def _write_claude(ir: ContextIR, dest_container: Container,
             "CLAUDE.md", issue="LOSSY-1")
     else:
         ws.report.add("mapped", f"{ir.name} -> CLAUDE.md (body only)")
+    ws.dest_kind = AssetKind.CONTEXT
+    ws.dest_name = "CLAUDE.md"
     return ws
 
 
@@ -137,6 +139,8 @@ def _write_codex(ir: ContextIR, dest_container: Container,
             "transformed",
             f"steering file '{ir.name}' collapsed into AGENTS.md "
             "(basename dropped)")
+    ws.dest_kind = AssetKind.CONTEXT
+    ws.dest_name = "AGENTS.md"
     return ws
 
 
@@ -150,6 +154,8 @@ def _write_kiro(ir: ContextIR, dest_container: Container,
     text = f"---\n{frontmatter}---\n{ir.body}"
     ws = WriteSet()
     ws.files[dest] = text.encode("utf-8")
+    ws.dest_kind = AssetKind.CONTEXT
+    ws.dest_name = mapped
     if not ir.name.startswith(_STEERING_PREFIX):
         ws.report.add("transformed", "wrapped as always-on steering file")
         if ir.name == "AGENTS.override.md":
@@ -184,6 +190,8 @@ def _write(target: Framework):
             ws = WriteSet()
             ws.files[dest] = ir.raw.encode("utf-8")
             ws.report.add("mapped", f"{ir.name} (verbatim, same framework)")
+            ws.dest_kind = AssetKind.CONTEXT
+            ws.dest_name = mapped
             return ws
 
         if target in _TARGET_WRITERS:

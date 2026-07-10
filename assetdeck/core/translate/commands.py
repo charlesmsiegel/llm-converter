@@ -82,6 +82,8 @@ def _write_prompt(target: Framework):
         ws.report.add("mapped", f"{ir.name} -> {target.value} command prompt")
         ws.report.add("mapped", "placeholders passed through")
         _note_dropped_frontmatter(ir, ws, _PROMPT_EMITTED_KEYS)
+        ws.dest_kind = AssetKind.COMMAND
+        ws.dest_name = ir.name
         return ws
     return writer
 
@@ -110,6 +112,8 @@ def _write_codex(ir: CommandIR, dest_container: Container,
         "codex has no native command kind; wrapped as a skill",
         issue="LOSSY-6")
     _note_dropped_frontmatter(ir, ws, _CODEX_EMITTED_KEYS)
+    ws.dest_kind = AssetKind.SKILL
+    ws.dest_name = ir.name
     return ws
 
 
@@ -132,6 +136,8 @@ def _write_verbatim(target: Framework, ir: CommandIR, dest_container: Container,
     ws = WriteSet()
     ws.files[dest] = ir.raw.encode("utf-8")
     ws.report.add("mapped", f"{ir.name} (verbatim, same framework)")
+    ws.dest_kind = AssetKind.COMMAND
+    ws.dest_name = ir.name
     return ws
 
 

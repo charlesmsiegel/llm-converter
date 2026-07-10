@@ -58,6 +58,8 @@ def _write(target: Framework):
         for rel, content in files.items():
             ws.files[dest_root / Path(rel)] = content
         ws.report.add("mapped", f"skill folder ({len(files)} files)")
+        ws.dest_kind = AssetKind.SKILL
+        ws.dest_name = ir.name
         return ws
     return writer
 

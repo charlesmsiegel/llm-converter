@@ -6,12 +6,11 @@ import sys
 from pathlib import Path
 
 from assetdeck.core.ir import TranslationError
-from assetdeck.core.model import AssetKind, Container, Framework
-from assetdeck.core.scanner import scan
-from assetdeck.core.settings import Settings, SettingsError, load_settings, save_settings
+from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
+from assetdeck.core.scanner import ADAPTERS, scan
+from assetdeck.core.settings import SettingsError, load_settings, save_settings
 from assetdeck.core.transfer import build_plan, execute_plan, execute_writes, TransferError
-from assetdeck.core.provenance import (
-    ProvenanceStore, container_key, identity_for, instance_identity)
+from assetdeck.core.provenance import ProvenanceStore, instance_identity
 from assetdeck.core.status import compute_status, reconcile, Badge
 from assetdeck.core.translate import from_ir, to_ir
 
@@ -172,23 +171,42 @@ def _cmd_translate(args) -> int:
     if not args.yes:
         print("dry run — pass --yes to execute")
         return 0
-    dest_kind = (AssetKind.SKILL
-                if target is Framework.CODEX and source.kind is AssetKind.COMMAND
-                else source.kind)
-    dest_id = identity_for(container_key(dest_container), target.value,
-                           dest_kind.value, args.name)
     store = ProvenanceStore(home=args.home)
     try:
-        result = execute_writes(ws.files, store=store, action="translate",
-                                source_id=instance_identity(source),
-                                dest_id=dest_id, warnings=warnings)
+        result = execute_writes(ws.files, store=None)
+        if not result.ok:
+            print(f"error: {result.error}", file=sys.stderr)
+            return 1
+        dest_inst = _discover_dest_instance(ws, dest_container, target, args.home)
+        if dest_inst is None:
+            print("warning: could not locate written destination asset — "
+                  "provenance not recorded", file=sys.stderr)
+        else:
+            store.record_operation(
+                "translate", instance_identity(source),
+                instance_identity(dest_inst), dest_inst.content_hash, warnings)
+            store.record_deployment(
+                instance_identity(dest_inst), dest_inst.content_hash)
     finally:
         store.close()
-    if not result.ok:
-        print(f"error: {result.error}", file=sys.stderr)
-        return 1
     print("done")
     return 0
+
+
+def _discover_dest_instance(ws, dest_container: Container, target: Framework,
+                            home: Path | None) -> AssetInstance | None:
+    """Re-scan the destination container to find the instance a writer just
+    wrote (identified by the kind/name it stamped on the WriteSet), so
+    provenance is recorded under the SAME identity `status`/`ls` will later
+    compute — never a CLI-side guess at kind, name, or hash scheme."""
+    for adapter_cls in ADAPTERS:
+        adapter = adapter_cls(home=home)
+        discovered = adapter.discover(dest_container)
+        for inst in discovered.instances:
+            if (inst.kind == ws.dest_kind and inst.name == ws.dest_name
+                    and target in inst.frameworks):
+                return inst
+    return None
 
 
 def _cmd_status(args) -> int:
