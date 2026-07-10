@@ -108,6 +108,11 @@ class ProvenanceStore:
             return None
         return DeploymentRecord(row[0], row[1], row[2], bool(row[3]))
 
+    def deployment_identities(self) -> list[str]:
+        rows = self._conn.execute(
+            "SELECT identity FROM deployments WHERE defunct = 0").fetchall()
+        return [r[0] for r in rows]
+
     def mark_defunct(self, identity: str) -> None:
         self._conn.execute(
             "UPDATE deployments SET defunct = 1 WHERE identity = ?", (identity,))
