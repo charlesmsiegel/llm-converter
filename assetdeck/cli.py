@@ -6,12 +6,14 @@ import sys
 from pathlib import Path
 
 from assetdeck.core.ir import TranslationError
-from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
-from assetdeck.core.scanner import ADAPTERS, scan
+from assetdeck.core.model import AssetKind, Container, Framework
+from assetdeck.core.record import provenance_record_translation
+from assetdeck.core.scanner import scan
 from assetdeck.core.settings import SettingsError, load_settings, save_settings
 from assetdeck.core.surgery import SurgeryError
 from assetdeck.core.transfer import (
-    build_plan, dest_container_warnings, execute_plan, execute_writes, TransferError)
+    build_plan, execute_plan, TransferError, translate_dest_warnings,
+    writes_only_source_file)
 from assetdeck.core.provenance import ProvenanceStore, instance_identity
 from assetdeck.core.status import compute_status, reconcile, Badge
 from assetdeck.core.translate import from_ir, to_ir
@@ -134,22 +136,6 @@ def _cmd_cp(args) -> int:
     return 0
 
 
-def _writes_only_the_source_file(ws, source) -> bool:
-    """Mirrors build_plan's same-file refusal for the IR path: true when
-    every destination path a translation wants to write collapses onto the
-    source's own path -- the single dest file equals source.path for the
-    file-shaped kinds, or (for a skill's multi-file WriteSet, since skill
-    translation never renames) every dest file lands inside source.path
-    when source.path is itself a directory."""
-    if not ws.files:
-        return False
-    src = source.path.resolve()
-    if src.is_dir():
-        return all(p.resolve() == src or src in p.resolve().parents
-                  for p in ws.files)
-    return all(p.resolve() == src for p in ws.files)
-
-
 def _cmd_translate(args) -> int:
     src_container = _container(args.src, args.home)
     matches = _find_instance(args, args.kind, args.name, src_container)
@@ -173,28 +159,16 @@ def _cmd_translate(args) -> int:
     except (TranslationError, SurgeryError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    if _writes_only_the_source_file(ws, source):
+    if writes_only_source_file(ws, source):
         print("error: source and destination are the same file",
               file=sys.stderr)
         return 2
     for line in ws.report.lines():
         print(f"note: {line}")
     dest_paths = sorted(ws.files, key=lambda p: p.as_posix())
-    warnings: list[str] = []
     for dest in dest_paths:
         print(f"write: {dest}")
-        if dest.exists():
-            warnings.append(f"{dest}: destination exists and will be overwritten")
-    warnings.extend(dest_container_warnings(dest_container))
-    adapter_warnings: list[str] = []
-    for adapter_cls in ADAPTERS:
-        adapter = adapter_cls(home=args.home)
-        if target not in adapter.emits:
-            continue
-        for dest in dest_paths:
-            adapter_warnings.extend(
-                adapter.dest_warnings(ws.dest_kind, dest, dest_container))
-    warnings.extend(dict.fromkeys(adapter_warnings))
+    warnings = translate_dest_warnings(ws, dest_paths, dest_container, target, args.home)
     for w in warnings:
         print(f"warning: {w}")
     if not args.yes:
@@ -202,40 +176,17 @@ def _cmd_translate(args) -> int:
         return 0
     store = ProvenanceStore(home=args.home)
     try:
-        result = execute_writes(ws.files, store=None, preimages=ws.preimages)
+        result = provenance_record_translation(
+            ws, source, dest_container, target, warnings, store, home=args.home)
         if not result.ok:
             print(f"error: {result.error}", file=sys.stderr)
             return 1
-        dest_inst = _discover_dest_instance(ws, dest_container, target, args.home)
-        if dest_inst is None:
-            print("warning: could not locate written destination asset — "
-                  "provenance not recorded", file=sys.stderr)
-        else:
-            store.record_operation(
-                "translate", instance_identity(source),
-                instance_identity(dest_inst), dest_inst.content_hash, warnings)
-            store.record_deployment(
-                instance_identity(dest_inst), dest_inst.content_hash)
+        if result.discovery_warning:
+            print(f"warning: {result.discovery_warning}", file=sys.stderr)
     finally:
         store.close()
     print("done")
     return 0
-
-
-def _discover_dest_instance(ws, dest_container: Container, target: Framework,
-                            home: Path | None) -> AssetInstance | None:
-    """Re-scan the destination container to find the instance a writer just
-    wrote (identified by the kind/name it stamped on the WriteSet), so
-    provenance is recorded under the SAME identity `status`/`ls` will later
-    compute — never a CLI-side guess at kind, name, or hash scheme."""
-    for adapter_cls in ADAPTERS:
-        adapter = adapter_cls(home=home)
-        discovered = adapter.discover(dest_container)
-        for inst in discovered.instances:
-            if (inst.kind == ws.dest_kind and inst.name == ws.dest_name
-                    and target in inst.frameworks):
-                return inst
-    return None
 
 
 def _cmd_status(args) -> int:
@@ -272,7 +223,6 @@ def _cmd_adopt(args) -> int:
         return 2
     store = ProvenanceStore(home=args.home)
     try:
-        from assetdeck.core.provenance import instance_identity
         store.record_deployment(instance_identity(matches[0]),
                                 matches[0].content_hash)
         store.record_operation("adopt", "manual", instance_identity(matches[0]),

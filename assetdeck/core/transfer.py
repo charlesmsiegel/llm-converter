@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from assetdeck.core.hashing import hash_bytes, hash_dir, hash_file
-from assetdeck.core.model import AssetInstance, Container
+from assetdeck.core.ir import WriteSet
+from assetdeck.core.model import AssetInstance, Container, Framework
 from assetdeck.core.provenance import (
     ProvenanceStore, container_key, frameworks_key, identity_for, instance_identity)
 from assetdeck.core.scanner import ADAPTERS
@@ -101,6 +102,48 @@ def build_plan(source: AssetInstance, dest_container: Container,
         container_key(dest_container), frameworks_key(source.frameworks),
         source.kind.value, source.name)
     return plan
+
+
+def translate_dest_warnings(ws: WriteSet, dest_paths: list[Path],
+                            dest_container: Container, target: Framework,
+                            home: Path | None) -> list[str]:
+    """The warnings an IR translation's write plan should surface before
+    execute: pre-existing destinations that will be overwritten, the
+    generic no-git-coverage warning, and every adapter's own dest_warnings
+    for the destination(s) — shared by cli.py's `translate` verb and the
+    mutation web API's `POST /api/plan` so this decision lives in one
+    place, not duplicated in web (CLAUDE.md: web stays dumb)."""
+    warnings: list[str] = []
+    for dest in dest_paths:
+        if dest.exists():
+            warnings.append(f"{dest}: destination exists and will be overwritten")
+    warnings.extend(dest_container_warnings(dest_container))
+    adapter_warnings: list[str] = []
+    for adapter_cls in ADAPTERS:
+        adapter = adapter_cls(home=home)
+        if target not in adapter.emits:
+            continue
+        for dest in dest_paths:
+            adapter_warnings.extend(
+                adapter.dest_warnings(ws.dest_kind, dest, dest_container))
+    warnings.extend(dict.fromkeys(adapter_warnings))
+    return warnings
+
+
+def writes_only_source_file(ws: WriteSet, source: AssetInstance) -> bool:
+    """Mirrors build_plan's same-file refusal for the IR path: true when
+    every destination path a translation wants to write collapses onto the
+    source's own path -- the single dest file equals source.path for the
+    file-shaped kinds, or (for a skill's multi-file WriteSet, since skill
+    translation never renames) every dest file lands inside source.path
+    when source.path is itself a directory."""
+    if not ws.files:
+        return False
+    src = source.path.resolve()
+    if src.is_dir():
+        return all(p.resolve() == src or src in p.resolve().parents
+                  for p in ws.files)
+    return all(p.resolve() == src for p in ws.files)
 
 
 @dataclass
