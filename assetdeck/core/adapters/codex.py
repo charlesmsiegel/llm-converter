@@ -2,7 +2,9 @@
 location) with legacy ~/.codex/skills read-only; prompts are global-only and
 deprecated upstream; context is AGENTS.md / AGENTS.override.md.
 v1 carry-forwards (spec plan 2 constraints): repo-root .agents/skills only
-(no parent-dir walk); no CODEX_HOME override; [hooks]-in-config.toml unread."""
+(no parent-dir walk); no CODEX_HOME override; [hooks]-in-config.toml unread.
+repo AGENTS.md is claimed by Codex only in v1 — Kiro also reads AGENTS.md;
+multi-framework tagging is a Plan 4 concern."""
 from __future__ import annotations
 
 import tomllib

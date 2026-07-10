@@ -167,7 +167,7 @@ framework understands are preserved on import rather than dropped.
 
 Global analogues: `~/.claude/…`, `~/.kiro/…`, `~/.codex/…` + `~/.agents/skills/`.
 Codex legacy `~/.codex/skills/` is read (never written). All paths Windows-aware
-(`%USERPROFILE%` equivalents; `CODEX_HOME`/`KIRO_HOME` overrides respected when set).
+(`%USERPROFILE%` equivalents; `CODEX_HOME`/`KIRO_HOME` overrides are a recorded v1 carry-forward — not yet read).
 
 ### Fidelity tiers
 

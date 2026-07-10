@@ -1,6 +1,7 @@
 """Files consumed by BOTH Kiro IDE and Kiro CLI (spec §4): one instance,
 tagged with both frameworks. Dialect-specific assets live in kiro_ide.py /
-kiro_cli.py."""
+kiro_cli.py.
+KIRO_HOME env override not read in v1 — global scope is always ~/.kiro."""
 from __future__ import annotations
 
 import json
