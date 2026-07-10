@@ -49,7 +49,12 @@ def _read(instance: AssetInstance, home: Path | None) -> ContextIR:
     except (OSError, UnicodeDecodeError) as e:
         raise TranslationError(f"{instance.path}: {e}") from e
 
-    is_steering = bool(instance.frameworks & set(_KIRO_FRAMEWORKS))
+    # A context file is Kiro steering (frontmatter-bearing) only when the
+    # Kiro frameworks are its SOLE consumers. A shared repo AGENTS.md is
+    # tagged {codex, kiro-cli} and must stay body-only — its bytes are not
+    # steering format even though a Kiro tag is present.
+    is_steering = (bool(instance.frameworks)
+                   and instance.frameworks <= frozenset(_KIRO_FRAMEWORKS))
     if is_steering:
         try:
             meta, body = parse_frontmatter(raw)

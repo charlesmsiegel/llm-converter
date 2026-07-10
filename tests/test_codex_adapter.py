@@ -19,7 +19,14 @@ def test_repo_skills_and_context(tmp_path):
         (AssetKind.CONTEXT, "AGENTS.md"),
         (AssetKind.CONTEXT, "AGENTS.override.md"),
     }
-    assert all(i.frameworks == frozenset({Framework.CODEX}) for i in result.instances)
+    by_name = {i.name: i for i in result.instances}
+    # repo AGENTS.md is shared with Kiro CLI (one instance, both tags);
+    # everything else codex owns alone
+    assert by_name["AGENTS.md"].frameworks == frozenset(
+        {Framework.CODEX, Framework.KIRO_CLI})
+    assert by_name["AGENTS.override.md"].frameworks == frozenset(
+        {Framework.CODEX})
+    assert by_name["repo-skill"].frameworks == frozenset({Framework.CODEX})
 
 
 def test_repo_scope_has_no_commands(tmp_path):
@@ -60,3 +67,13 @@ def test_global_prompts_and_context(tmp_path):
     got = {(i.kind, i.name) for i in result.instances}
     assert (AssetKind.COMMAND, "review") in got
     assert (AssetKind.CONTEXT, "AGENTS.md") in got
+
+
+def test_global_agents_md_stays_codex_only(tmp_path):
+    home = tmp_path / "home"
+    (home / ".codex").mkdir(parents=True)
+    (home / ".codex" / "AGENTS.md").write_text("global instructions\n")
+    result = CodexAdapter(home=home).discover(Container.global_scope())
+    (inst,) = [i for i in result.instances if i.kind is AssetKind.CONTEXT]
+    # Kiro CLI reads repo AGENTS.md, not ~/.codex/AGENTS.md
+    assert inst.frameworks == frozenset({Framework.CODEX})

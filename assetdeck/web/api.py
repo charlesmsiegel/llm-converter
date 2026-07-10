@@ -394,6 +394,7 @@ def _serialize_instance(inst: AssetInstance) -> dict:
         "frameworks": sorted(f.value for f in inst.frameworks),
         "kind": inst.kind.value,
         "name": inst.name,
+        "subpath": inst.subpath,
         "hash": inst.content_hash,
         "path": inst.path.as_posix(),
     }

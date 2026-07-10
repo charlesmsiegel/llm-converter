@@ -110,7 +110,9 @@ def test_inventory_shapes_and_notices(client, polyglot):
 
     my_skill = next(i for i in body["instances"] if i["name"] == "my-skill")
     assert my_skill.keys() == {
-        "container", "label", "frameworks", "kind", "name", "hash", "path"}
+        "container", "label", "frameworks", "kind", "name", "subpath",
+        "hash", "path"}
+    assert my_skill["subpath"] == ""
     assert my_skill["kind"] == "skill"
     assert my_skill["frameworks"] == ["claude"]
     assert my_skill["label"] == "myrepo"
@@ -196,3 +198,21 @@ def test_static_serving(client):
     resp = client.get("/static/style.css")
     assert resp.status_code == 200
     assert "css" in resp.headers["content-type"]
+
+
+def test_inventory_serializes_nested_subpath(tmp_path):
+    home = tmp_path / "home"
+    repo = tmp_path / "code" / "myrepo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "frontend").mkdir()
+    (repo / "frontend" / "AGENTS.md").write_text("# nested\n")
+    save_settings(Settings(roots=[tmp_path / "code"]), home=home)
+
+    client = TestClient(create_app(home=home), base_url="http://localhost")
+    body = client.get("/api/inventory").json()
+    (inst,) = body["instances"]
+    assert inst["name"] == "frontend/AGENTS.md"
+    assert inst["subpath"] == "frontend"
+    assert inst["label"] == "myrepo"
+    assert inst["container"] == repo.resolve().as_posix()
+    assert set(inst["frameworks"]) == {"codex", "kiro-cli"}

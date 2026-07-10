@@ -27,7 +27,9 @@ assetdeck/
 │   │                   #   instance, both tags); each adapter declares
 │   │                   #   emits / repo_markers / dest_path / config_path /
 │   │                   #   dest_warnings
-│   ├── scanner.py      # walks roots+globals through ADAPTERS; never persisted
+│   ├── scanner.py      # walks roots+globals through ADAPTERS; a root may BE
+│   │                   #   a repo; git repos walked for nested asset roots
+│   │                   #   (subpath-prefixed names); never persisted
 │   ├── ir.py           # per-kind IRs, TranslationReport (LOSSY tags), WriteSet
 │   ├── translate/      # per-kind reader/writer registration; same-framework
 │   │                   #   round trips emit raw bytes verbatim
@@ -106,5 +108,6 @@ assetdeck/
   files causes Codex to re-prompt the user. `CodexAdapter.dest_warnings()`
   surfaces this in plans — keep it wired into any new mutation surface.
 - v1 carry-forwards recorded in adapter docstrings: no `KIRO_HOME`/`CODEX_HOME`
-  env overrides; repo-root `AGENTS.md` claimed by codex only (Kiro also reads
-  it — a translation-time concern); no parent-dir `.agents/skills` walk.
+  env overrides; no parent-dir `.agents/skills` walk. (Resolved post-v1: repo
+  `AGENTS.md` is now one instance tagged `codex+kiro-cli`; Kiro IDE stays
+  steering-only until a live install proves it reads AGENTS.md too.)

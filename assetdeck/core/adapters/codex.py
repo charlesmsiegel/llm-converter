@@ -3,8 +3,9 @@ location) with legacy ~/.codex/skills read-only; prompts are global-only and
 deprecated upstream; context is AGENTS.md / AGENTS.override.md.
 v1 carry-forwards (spec plan 2 constraints): repo-root .agents/skills only
 (no parent-dir walk); no CODEX_HOME override; [hooks]-in-config.toml unread.
-repo AGENTS.md is claimed by Codex only in v1 — Kiro also reads AGENTS.md;
-multi-framework tagging is a Plan 4 concern."""
+Repo-scope AGENTS.md is consumed by Kiro CLI as well as Codex, so those
+instances carry both tags (one instance, kiro_shared-style); the global
+~/.codex/AGENTS.md and AGENTS.override.md stay Codex-only."""
 from __future__ import annotations
 
 import tomllib
@@ -16,6 +17,10 @@ from assetdeck.core.hashing import hash_dir, hash_file, hash_json_fragment
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 
 _FRAMEWORKS = frozenset({Framework.CODEX})
+
+#: Repo-scope AGENTS.md is read by Kiro CLI too (spec §4/§5 context table) —
+#: one instance, both tags, mirroring kiro_shared.py's shared-file rule.
+_AGENTS_MD_FRAMEWORKS = frozenset({Framework.CODEX, Framework.KIRO_CLI})
 
 _CONTEXT_NAMES = ("AGENTS.md", "AGENTS.override.md")
 
@@ -36,9 +41,10 @@ class CodexAdapter(Adapter):
         return (self._home / ".codex", self._home / ".agents")
 
     def _instance(self, kind: AssetKind, name: str, container: Container,
-                  path: Path, content_hash: str) -> AssetInstance:
+                  path: Path, content_hash: str,
+                  frameworks: frozenset = _FRAMEWORKS) -> AssetInstance:
         return AssetInstance(kind=kind, name=name, container=container,
-                             frameworks=_FRAMEWORKS, path=path,
+                             frameworks=frameworks, path=path,
                              content_hash=content_hash)
 
     def discover(self, container: Container) -> DiscoveryResult:
@@ -115,11 +121,14 @@ class CodexAdapter(Adapter):
                           result: DiscoveryResult) -> None:
         for name in _CONTEXT_NAMES:
             path = root / name
+            frameworks = _FRAMEWORKS
+            if name == "AGENTS.md" and not container.is_global:
+                frameworks = _AGENTS_MD_FRAMEWORKS
             try:
                 if path.is_file():
                     result.instances.append(self._instance(
                         AssetKind.CONTEXT, name, container, path,
-                        hash_file(path)))
+                        hash_file(path), frameworks=frameworks))
             except OSError as e:
                 result.notices.append(f"{path}: unreadable ({e}) — skipped")
 
@@ -190,8 +199,14 @@ class CodexAdapter(Adapter):
             return codex / "agents" / f"{name}.toml"
         if kind is AssetKind.COMMAND and container.is_global:
             return codex / "prompts" / f"{name}.md"
-        if kind is AssetKind.CONTEXT and name in _CONTEXT_NAMES:
-            return ctx_root / name
+        if kind is AssetKind.CONTEXT:
+            if name in _CONTEXT_NAMES:
+                return ctx_root / name
+            # nested asset roots (scanner subpath prefix): repo scope only —
+            # the global scope has no subdirectory structure to preserve
+            if (not container.is_global and "/" in name
+                    and name.rsplit("/", 1)[1] in _CONTEXT_NAMES):
+                return container.repo_path / name
         return None
 
     def config_path(self, kind: AssetKind, container: Container) -> Path | None:

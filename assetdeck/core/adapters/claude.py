@@ -13,7 +13,7 @@ _FRAMEWORKS = frozenset({Framework.CLAUDE})
 
 class ClaudeAdapter(Adapter):
     framework = Framework.CLAUDE
-    repo_markers = (".claude", "CLAUDE.md")
+    repo_markers = (".claude", "CLAUDE.md", ".mcp.json")
     emits = _FRAMEWORKS
 
     def __init__(self, home: Path | None = None) -> None:
@@ -162,9 +162,14 @@ class ClaudeAdapter(Adapter):
             parts = name.split("/")
             parts[-1] += ".md"
             return base / "commands" / Path(*parts)
-        if kind is AssetKind.CONTEXT and name == "CLAUDE.md":
-            root = base if container.is_global else container.repo_path
-            return root / "CLAUDE.md"
+        if kind is AssetKind.CONTEXT:
+            if name == "CLAUDE.md":
+                root = base if container.is_global else container.repo_path
+                return root / "CLAUDE.md"
+            # nested asset roots (scanner subpath prefix): repo scope only —
+            # the global scope has no subdirectory structure to preserve
+            if name.endswith("/CLAUDE.md") and not container.is_global:
+                return container.repo_path / name
         return None
 
     def config_path(self, kind: AssetKind, container: Container) -> Path | None:

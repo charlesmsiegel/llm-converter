@@ -166,10 +166,22 @@ function renderAssetRow(pane, item) {
     btn.setAttribute("aria-pressed", "false");
   }
 
+  // Nested assets inside a git repo carry the full unique name
+  // ("frontend/AGENTS.md") plus a subpath ("frontend"); show the bare name
+  // with the in-repo location alongside instead of the raw prefixed name.
+  const nested = item.subpath && item.name.startsWith(item.subpath + "/");
   const nameSpan = document.createElement("span");
   nameSpan.className = "asset-name";
-  nameSpan.textContent = item.name;
+  nameSpan.textContent = nested
+    ? item.name.slice(item.subpath.length + 1) : item.name;
   btn.appendChild(nameSpan);
+
+  if (nested) {
+    const subpath = document.createElement("span");
+    subpath.className = "asset-subpath";
+    subpath.textContent = `${item.subpath}/`;
+    btn.appendChild(subpath);
+  }
 
   for (const fw of item.frameworks) {
     const badge = document.createElement("span");

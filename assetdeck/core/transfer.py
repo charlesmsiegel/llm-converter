@@ -43,13 +43,25 @@ class TransferPlan:
     dest_identity: str = ""
 
 
-def _pick_adapter(source: AssetInstance, home: Path | None):
+def _candidate_adapters(source: AssetInstance, home: Path | None,
+                        dest_framework: Framework | None) -> list:
+    """Adapters that can own this instance's files, best match first: an
+    exact emits match (the kiro_shared case), then adapters emitting a
+    proper subset of the tags — needed for multi-framework instances no
+    single adapter emits in full, like repo AGENTS.md (codex+kiro-cli),
+    where CodexAdapter owns the file. A dest_framework pin narrows the
+    field to adapters that emit it, so a copy into one framework's global
+    slice can never land in another framework's paths."""
+    exact, subset = [], []
     for adapter_cls in ADAPTERS:
         adapter = adapter_cls(home=home)
-        if adapter.emits != source.frameworks:
+        if dest_framework is not None and dest_framework not in adapter.emits:
             continue
-        return adapter
-    return None
+        if adapter.emits == source.frameworks:
+            exact.append(adapter)
+        elif adapter.emits and adapter.emits < source.frameworks:
+            subset.append(adapter)
+    return exact + subset
 
 
 def dest_container_warnings(dest_container: Container) -> list[str]:
@@ -75,12 +87,17 @@ def build_plan(source: AssetInstance, dest_container: Container,
             f"asset belongs to {frameworks_key(source.frameworks)} but the "
             f"destination is the {dest_framework.value} scope — copy/move "
             "never converts between frameworks; use translate")
-    adapter = _pick_adapter(source, home)
-    if adapter is None:
+    candidates = _candidate_adapters(source, home, dest_framework)
+    if not candidates:
         raise TransferError(
             f"no adapter emits {frameworks_key(source.frameworks)}: "
             "cross-framework transfer arrives with Plan 4 (IR translators)")
-    dest = adapter.dest_path(source.kind, source.name, dest_container)
+    adapter, dest = candidates[0], None
+    for candidate in candidates:
+        dest = candidate.dest_path(source.kind, source.name, dest_container)
+        if dest is not None:
+            adapter = candidate
+            break
     if dest is None:
         raise TransferError(
             f"{source.kind.value} '{source.name}' is not file-shaped for "
