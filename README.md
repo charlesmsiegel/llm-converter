@@ -30,6 +30,8 @@ Install:
 pip install -e .
 ```
 
+(or `pipx install -e .` for an isolated environment.)
+
 CLI verbs: `assetdeck ls`, `roots`, `cp`, `status`, `adopt`, `translate` — see
 `assetdeck <verb> --help` for options.
 

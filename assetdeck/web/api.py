@@ -298,6 +298,11 @@ def create_app(home: Path | None = None) -> FastAPI:
 
     @app.post("/api/adopt")
     def post_adopt(body: dict = Body(...)):
+        """Records provenance for an already-on-disk asset without writing,
+        moving, or translating anything — so unlike /api/plan+/api/execute
+        it is exempt from the plan-then-execute/confirm dance: there is no
+        disk mutation for a stale plan to race against, only a provenance
+        row pointing at content that already exists."""
         container = body.get("container")
         kind = body.get("kind")
         name = body.get("name")

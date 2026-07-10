@@ -36,7 +36,6 @@ def test_build_server_config_defaults(tmp_path):
     assert port == 9999
     assert open_browser is True
     # the app is a real FastAPI app wired to this home, not a stub
-    resp_client_home_matches = app.state if hasattr(app, "state") else None
     assert app.title == "assetdeck"
 
 
