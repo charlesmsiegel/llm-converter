@@ -57,6 +57,7 @@ async function loadAll() {
   renderNotices();
   renderTree("a");
   renderTree("b");
+  updateActionState();
 }
 
 function populateLocationSelect(selectEl) {
@@ -190,6 +191,10 @@ function updateActionState() {
 /* ---------- actions -> plan -> modal -> execute ---------- */
 
 function sourceSelector() {
+  if (!state.selected) {
+    showToast("Select an asset first.", "error");
+    return null;
+  }
   const item = state.selected;
   return {
     container: item.container,
@@ -200,9 +205,11 @@ function sourceSelector() {
 }
 
 function buildPlanBody(op, targetFramework) {
+  const source = sourceSelector();
+  if (source === null) return null;
   return {
     op,
-    source: sourceSelector(),
+    source,
     dest_container: el("pane-b-location").value,
     target_framework: targetFramework || null,
   };
@@ -347,8 +354,14 @@ function wireEvents() {
 
   el("notices-badge").addEventListener("click", () => el("notices-dialog").showModal());
 
-  el("action-copy").addEventListener("click", () => runPlan(buildPlanBody("copy")));
-  el("action-move").addEventListener("click", () => runPlan(buildPlanBody("move")));
+  el("action-copy").addEventListener("click", () => {
+    const body = buildPlanBody("copy");
+    if (body !== null) runPlan(body);
+  });
+  el("action-move").addEventListener("click", () => {
+    const body = buildPlanBody("move");
+    if (body !== null) runPlan(body);
+  });
   el("action-translate").addEventListener("click", () => {
     const wrap = el("translate-target-wrap");
     const select = el("translate-target");
@@ -364,7 +377,8 @@ function wireEvents() {
       select.focus();
       return;
     }
-    runPlan(buildPlanBody("translate", select.value));
+    const body = buildPlanBody("translate", select.value);
+    if (body !== null) runPlan(body);
   });
 
   el("plan-cancel").addEventListener("click", () => el("plan-dialog").close());
