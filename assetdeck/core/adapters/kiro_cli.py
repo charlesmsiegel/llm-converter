@@ -1,5 +1,8 @@
 """Kiro CLI-only assets: JSON agent configs (a different dialect from the
-IDE's markdown subagents), saved prompts, and hooks embedded in agent JSON."""
+IDE's markdown subagents), saved prompts, and hooks embedded in agent JSON.
+Repo AGENTS.md is also consumed by Kiro CLI, but those instances are emitted
+by CodexAdapter tagged {codex, kiro-cli} (one instance, both tags — see
+codex.py), so this adapter must not emit them a second time."""
 from __future__ import annotations
 
 from pathlib import Path

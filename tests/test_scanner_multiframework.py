@@ -33,7 +33,8 @@ def test_polyglot_repo_inventories_every_framework(tmp_path):
     assert by_name["k-skill"].frameworks == frozenset(
         {Framework.KIRO_IDE, Framework.KIRO_CLI})
     assert by_name["cli"].frameworks == frozenset({Framework.KIRO_CLI})
-    assert by_name["AGENTS.md"].frameworks == frozenset({Framework.CODEX})
+    assert by_name["AGENTS.md"].frameworks == frozenset(
+        {Framework.CODEX, Framework.KIRO_CLI})
 
 
 def test_kiro_only_repo_is_discovered(tmp_path):

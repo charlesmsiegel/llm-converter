@@ -83,3 +83,25 @@ def test_kiro_cli_target_hits_identity_path(tmp_path):
     ws = from_ir(to_ir(inst), Framework.KIRO_CLI, Container.repo(tmp_path / "dst"))
     dest = (tmp_path / "dst").resolve() / ".kiro" / "steering" / "manual.md"
     assert ws.files[dest].decode() == text  # byte-identical incl. the comment
+
+
+def test_dual_tagged_agents_md_is_not_parsed_as_steering(tmp_path):
+    """Repo AGENTS.md carries {codex, kiro-cli}; a Kiro tag alone must not
+    trigger steering frontmatter parsing — the body stays whole, and a
+    '---' block in the file is content, not an inclusion rule."""
+    text = "---\nnot: frontmatter-to-strip\n---\nBody.\n"
+    inst = ctx_instance(tmp_path, "AGENTS.md", text,
+                        (Framework.CODEX, Framework.KIRO_CLI), "AGENTS.md")
+    ir = to_ir(inst)
+    assert ir.body == text
+    assert ir.inclusion == {}
+    assert ir.source_framework == Framework.CODEX.value
+
+
+def test_dual_tagged_agents_md_codex_round_trip_verbatim(tmp_path):
+    text = "# Shared instructions\n"
+    inst = ctx_instance(tmp_path, "AGENTS.md", text,
+                        (Framework.CODEX, Framework.KIRO_CLI), "AGENTS.md")
+    ws = from_ir(to_ir(inst), Framework.CODEX, Container.repo(tmp_path / "dst"))
+    dest = (tmp_path / "dst").resolve() / "AGENTS.md"
+    assert ws.files[dest].decode() == text

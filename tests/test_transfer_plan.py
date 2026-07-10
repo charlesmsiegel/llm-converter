@@ -103,3 +103,64 @@ def test_kiro_dialects_do_not_cross(tmp_path):
         content_hash="h")
     plan = build_plan(ide_agent, Container.repo(tmp_path / "b"))
     assert plan.actions[0].dest_path.name == "deploy.md"  # NOT deploy.json
+
+
+def agents_md_instance(repo_path):
+    """Repo AGENTS.md as the scanner now tags it: codex + kiro-cli."""
+    repo_path.mkdir(parents=True, exist_ok=True)
+    path = repo_path / "AGENTS.md"
+    path.write_text("# shared\n")
+    return AssetInstance(
+        kind=AssetKind.CONTEXT, name="AGENTS.md",
+        container=Container.repo(repo_path),
+        frameworks=frozenset({Framework.CODEX, Framework.KIRO_CLI}),
+        path=path.resolve(), content_hash="h")
+
+
+def test_dual_tagged_agents_md_copies_via_codex_adapter(tmp_path):
+    """No adapter emits exactly {codex, kiro-cli}; build_plan must fall back
+    to the subset adapter that owns the file (CodexAdapter)."""
+    src = agents_md_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    (dest_repo / ".git").mkdir(parents=True)
+    plan = build_plan(src, Container.repo(dest_repo))
+    (action,) = plan.actions
+    assert action.dest_path == dest_repo.resolve() / "AGENTS.md"
+
+
+def test_dual_tagged_agents_md_to_kiro_cli_global_slice_refused(tmp_path):
+    """The kiro-cli pin passes the tag check, but kiro-cli has no global
+    AGENTS.md home — the plan must refuse rather than land the file in
+    another framework's paths (~/.codex)."""
+    src = agents_md_instance(tmp_path / "a")
+    with pytest.raises(TransferError, match="not file-shaped"):
+        build_plan(src, Container.global_scope(), home=tmp_path / "home",
+                   dest_framework=Framework.KIRO_CLI)
+
+
+def test_dual_tagged_agents_md_to_codex_global_slice_allowed(tmp_path):
+    src = agents_md_instance(tmp_path / "a")
+    plan = build_plan(src, Container.global_scope(), home=tmp_path / "home",
+                      dest_framework=Framework.CODEX)
+    assert plan.actions[0].dest_path == (
+        tmp_path / "home" / ".codex" / "AGENTS.md")
+
+
+def test_nested_context_copy_preserves_in_repo_location(tmp_path):
+    """A nested asset (scanner subpath prefix) lands at the same relative
+    spot in the destination repo."""
+    src_repo = tmp_path / "a"
+    nested = src_repo / "frontend"
+    nested.mkdir(parents=True)
+    path = nested / "AGENTS.md"
+    path.write_text("# frontend\n")
+    src = AssetInstance(
+        kind=AssetKind.CONTEXT, name="frontend/AGENTS.md",
+        container=Container.repo(src_repo),
+        frameworks=frozenset({Framework.CODEX, Framework.KIRO_CLI}),
+        path=path.resolve(), content_hash="h", subpath="frontend")
+    dest_repo = tmp_path / "b"
+    (dest_repo / ".git").mkdir(parents=True)
+    plan = build_plan(src, Container.repo(dest_repo))
+    assert plan.actions[0].dest_path == (
+        dest_repo.resolve() / "frontend" / "AGENTS.md")

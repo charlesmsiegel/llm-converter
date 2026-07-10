@@ -1072,4 +1072,4 @@ git commit -m "feat: register kiro and codex adapters in the scanner"
 - Full suite green (79 expected).
 - `assetdeck ls` on this machine shows Claude assets as before PLUS any real `~/.codex` global assets; polyglot fixture test proves all four frameworks inventory together.
 - No writes to any framework directory.
-- Carry-forwards recorded: nested `.agents/skills` walk; `AGENTS.md` multi-framework tagging; `CODEX_HOME`/`KIRO_HOME`; `[hooks]` in config.toml.
+- Carry-forwards recorded: nested `.agents/skills` walk; ~~`AGENTS.md` multi-framework tagging~~ (done post-v1: repo AGENTS.md tagged `codex+kiro-cli`); `CODEX_HOME`/`KIRO_HOME`; `[hooks]` in config.toml.

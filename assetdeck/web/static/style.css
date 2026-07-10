@@ -160,6 +160,13 @@ main {
   opacity: 0.7;
 }
 
+/* in-repo location of a nested asset, e.g. "frontend/" next to AGENTS.md */
+.asset-subpath {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
 .empty-state {
   opacity: 0.7;
   font-style: italic;

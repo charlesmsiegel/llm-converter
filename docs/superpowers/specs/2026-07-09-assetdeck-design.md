@@ -40,7 +40,7 @@ installable, no Node toolchain, no build step.
 | Stack | FastAPI + uvicorn, PyYAML, tomlkit, SQLite (stdlib), vanilla-JS frontend |
 | Copy model | Versioned copies: independent copies plus provenance tracking (when copied, edited since); overwrite is first-class |
 | Asset scope | Full: dot-dirs + `.agents/skills` + context files (CLAUDE.md / AGENTS.md / steering) |
-| Repo discovery | Scan configured root directories (e.g. `~/github`) on each launch |
+| Repo discovery | Scan configured root directories on each launch. A root is either a parent-of-repos (e.g. `~/github` — marker-bearing children become repos) or itself a repo (any marker at the root, incl. `.git`/`CLAUDE.md`/`AGENTS.md`/`.mcp.json`). Git repos are additionally walked for nested asset roots (see §4) |
 | Safety net | Git + confirm dialogs with diff preview; explicit warning when target is not under git |
 | Translation contract | Best-effort + per-field report; user reviews before write |
 | Translation engine | Purely deterministic code; no LLM anywhere |
@@ -108,6 +108,23 @@ one instance per file, tagged with the set of consuming frameworks
 and prompts are dialect-specific and tagged with exactly one framework.
 Translation targets always name one concrete framework.
 
+**Repo AGENTS.md is shared too:** Kiro CLI reads a repo's `AGENTS.md` alongside
+Codex, so repo-scope `AGENTS.md` instances carry `{codex, kiro-cli}` under the
+same one-instance-many-tags rule. `AGENTS.override.md` and the global
+`~/.codex/AGENTS.md` stay Codex-only. (Kiro IDE is steering-only until a live
+install proves otherwise.)
+
+**Nested asset roots:** inside a git repo (`.git` present), subdirectories
+carrying a framework marker — `REPO/frontend/AGENTS.md`, a nested `.claude/` —
+belong to the enclosing repo, not to a container of their own. The scanner walks
+the repo subtree (hidden dirs, `node_modules`, `__pycache__` pruned; a nested
+`.git` starts a NEW repo container and is never attributed to the outer one),
+discovers each such subdir with the normal adapters, and re-attributes the
+instances to the repo container with the in-repo directory as a name prefix
+(`frontend/AGENTS.md`) plus a `subpath` field so UIs can render the bare name
+with the location alongside. Marker-only (non-git) repos are not walked — there
+is no boundary to attribute nested files to.
+
 ### Inventory: never persisted
 
 Every scan reads the filesystem fresh. Cross-location comparison is computed at
@@ -163,7 +180,7 @@ framework understands are preserved on import rather than dropped.
 | Command | `.claude/commands/*.md` | — (skills/steering surface as `/` commands) | `.kiro/prompts/*.md` | `~/.codex/prompts/*.md` (global-only, deprecated) |
 | Hook | inside `settings.json` | `.kiro/hooks/*.json` | `hooks` object inside agent JSON | `.codex/hooks.json` / `[hooks]` in config.toml |
 | MCP server | `.mcp.json` / settings | `.kiro/settings/mcp.json` (shared) | same file (shared) | `[mcp_servers.*]` in `config.toml` |
-| Context | `CLAUDE.md` | `.kiro/steering/*.md` + reads `AGENTS.md` | same (shared) | `AGENTS.md` (nested; `AGENTS.override.md`) |
+| Context | `CLAUDE.md` | `.kiro/steering/*.md` | same (shared) + repo `AGENTS.md` (one instance tagged `codex+kiro-cli`) | `AGENTS.md` (nested; `AGENTS.override.md`) |
 
 Global analogues: `~/.claude/…`, `~/.kiro/…`, `~/.codex/…` + `~/.agents/skills/`.
 Codex legacy `~/.codex/skills/` is read (never written). All paths Windows-aware

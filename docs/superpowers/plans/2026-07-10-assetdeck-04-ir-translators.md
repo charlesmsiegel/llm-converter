@@ -784,5 +784,7 @@ def test_translate_refusal_exits_2(tmp_path, capsys):
   the target adapters don't scan (kiro prompts/codex skills are top-level
   only) — refuse or flatten with a note; CRLF edge in _enforce_name; yaml
   safe_dump allow_unicode/width cosmetics; warning-text dedup helper when
-  Plan 5's dest_warnings() hook lands; AGENTS.md dual-tagging (context._read
-  branches on kiro tags — shape will change when tagging arrives).
+  Plan 5's dest_warnings() hook lands; ~~AGENTS.md dual-tagging (context._read
+  branches on kiro tags — shape will change when tagging arrives)~~ — DONE
+  post-v1: repo AGENTS.md now tagged `codex+kiro-cli`; context._read treats a
+  file as steering only when Kiro frameworks are its SOLE consumers.
