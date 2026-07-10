@@ -25,6 +25,14 @@ class KiroIdeAdapter(Adapter):
         root = self._home if container.is_global else container.repo_path
         return root / ".kiro"
 
+    def hooks_dir(self, container: Container) -> Path:
+        """Directory holding standalone hook files (legacy *.kiro.hook and
+        current aggregated {version, hooks[]} JSON) — the only kind-embedded
+        location that holds many independently-named files rather than one
+        config file with many keys, hence a plain directory accessor instead
+        of config_path."""
+        return self._base_dir(container) / "hooks"
+
     def _instance(self, kind: AssetKind, name: str, container: Container,
                   path: Path, content_hash: str) -> AssetInstance:
         return AssetInstance(kind=kind, name=name, container=container,

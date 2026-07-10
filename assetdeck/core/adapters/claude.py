@@ -169,4 +169,6 @@ class ClaudeAdapter(Adapter):
             if container.is_global:
                 return self._home / ".claude.json"
             return container.repo_path / ".mcp.json"
+        if kind is AssetKind.HOOK:
+            return self._base_dir(container) / "settings.json"
         return None

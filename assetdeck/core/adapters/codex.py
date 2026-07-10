@@ -191,4 +191,7 @@ class CodexAdapter(Adapter):
         if kind is AssetKind.MCP_SERVER:
             root = self._home if container.is_global else container.repo_path
             return root / ".codex" / "config.toml"
+        if kind is AssetKind.HOOK:
+            root = self._home if container.is_global else container.repo_path
+            return root / ".codex" / "hooks.json"
         return None

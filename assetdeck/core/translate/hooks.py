@@ -1,5 +1,5 @@
-"""Hook translation over config surgery (Plan 5). Readers this task; writers
-land in Task 4.
+"""Hook translation over config surgery (Plan 5). Readers landed in Task 3;
+this module also carries the writers (Task 4).
 
 Trigger-name canonical space = Claude's documented events (Global
 Constraints): PreToolUse, PostToolUse, UserPromptSubmit, Stop, SubagentStop,
@@ -15,16 +15,33 @@ event). Kiro IDE speaks two on-disk dialects: legacy single-file
 canonical set — kept raw when unmapped, write-side refuses) and the current
 aggregated `{version, hooks[]}` file (`trigger` field, already PascalCase,
 mapped through the same table for uniformity — a no-op for names already in
-canonical form)."""
+canonical form).
+
+Writers: CLAUDE/CODEX both speak the same matcher-group JSON schema
+(`{"matcher": ..., "hooks": [{"type": "command", "command": ...}, ...]}`), so
+crossing between them (or writing back to the same framework) is a plain
+`json_append` of the fragment — no field mapping, only an event-canonicity
+gate that's skipped for same-framework writes (a same-framework copy isn't a
+translation, so a framework-specific event like codex's PermissionRequest is
+never a loss). KIRO_IDE has no shared config file to append into, so writing
+there always creates a fresh standalone aggregated file
+(`.kiro/hooks/assetdeck-{slug}.json`) rather than growing an existing one.
+KIRO_CLI hooks live embedded in a specific agent's JSON and there is no
+freestanding attachment point to write into, so that direction always
+refuses (LOSSY-8)."""
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
 
-from assetdeck.core.ir import HookIR, TranslationError
-from assetdeck.core.model import AssetInstance, AssetKind, Framework
-from assetdeck.core.translate import register_reader
+from assetdeck.core.adapters.claude import ClaudeAdapter
+from assetdeck.core.adapters.codex import CodexAdapter
+from assetdeck.core.adapters.kiro_ide import KiroIdeAdapter
+from assetdeck.core.ir import HookIR, TranslationError, WriteSet
+from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
+from assetdeck.core.surgery import json_append
+from assetdeck.core.translate import register_reader, register_writer
 
 CANONICAL_EVENTS: frozenset[str] = frozenset({
     "PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "SubagentStop",
@@ -158,3 +175,135 @@ register_reader(Framework.CLAUDE, AssetKind.HOOK, _read_claude)
 register_reader(Framework.CODEX, AssetKind.HOOK, _read_codex)
 register_reader(Framework.KIRO_CLI, AssetKind.HOOK, _read_kiro_cli)
 register_reader(Framework.KIRO_IDE, AssetKind.HOOK, _read_kiro_ide)
+
+
+# --- Writers (Task 4) -------------------------------------------------
+
+_KIRO_SOURCE_VALUES = frozenset({Framework.KIRO_IDE.value, Framework.KIRO_CLI.value})
+
+_SLUG_RE = re.compile(r"[^a-z0-9-]")
+
+
+def _slugify(name: str) -> str:
+    return _SLUG_RE.sub("-", name.lower())
+
+
+def _require_cross_framework_event(ir: HookIR, target: Framework) -> None:
+    """A same-framework write is a copy, not a translation — an
+    out-of-canon event (e.g. codex's PermissionRequest) is never a loss
+    there. Crossing frameworks is where an unmapped event becomes
+    unrepresentable at the destination."""
+    if ir.source_framework == target.value:
+        return
+    if ir.event not in CANONICAL_EVENTS:
+        tag = "LOSSY-3" if ir.source_framework in _KIRO_SOURCE_VALUES else "LOSSY-2"
+        raise TranslationError(
+            f"{ir.event}: not a canonical hook event — {target.value} has "
+            f"no equivalent trigger ({tag})")
+
+
+def _write_claude(ir: HookIR, dest_container: Container,
+                  home: Path | None) -> WriteSet:
+    _require_cross_framework_event(ir, Framework.CLAUDE)
+    adapter = ClaudeAdapter(home=home)
+    path = adapter.config_path(AssetKind.HOOK, dest_container)
+    ws = WriteSet()
+    if ir.source_framework == Framework.CLAUDE.value:
+        ws.report.add("mapped", f"{ir.event} (verbatim, same framework)")
+    else:
+        ws.report.add("mapped", f"{ir.event} -> claude hook")
+    original = path.read_bytes() if path.exists() else None
+    new_bytes, index = json_append(
+        original, ["hooks", ir.event], dict(ir.fragment))
+    ws.files[path] = new_bytes
+    ws.dest_kind = AssetKind.HOOK
+    ws.dest_name = f"{path.name}:{ir.event}[{index}]"
+    return ws
+
+
+def _write_codex(ir: HookIR, dest_container: Container,
+                 home: Path | None) -> WriteSet:
+    _require_cross_framework_event(ir, Framework.CODEX)
+    adapter = CodexAdapter(home=home)
+    path = adapter.config_path(AssetKind.HOOK, dest_container)
+    ws = WriteSet()
+    if ir.source_framework == Framework.CODEX.value:
+        ws.report.add("mapped", f"{ir.event} (verbatim, same framework)")
+    else:
+        ws.report.add("mapped", f"{ir.event} -> codex hook")
+    original = path.read_bytes() if path.exists() else None
+    new_bytes, index = json_append(original, [ir.event], dict(ir.fragment))
+    ws.files[path] = new_bytes
+    ws.dest_kind = AssetKind.HOOK
+    ws.dest_name = f"{path.name}:{ir.event}[{index}]"
+    return ws
+
+
+def _handler_action(handler: object) -> dict:
+    # Detected by the presence of `command` rather than `type == "command"`
+    # so a bare single-handler fragment (e.g. Kiro CLI's `{"command": ...}`,
+    # which has no `type` field at all) still maps correctly.
+    if isinstance(handler, dict) and "command" in handler:
+        return {"type": "command", "command": handler["command"]}
+    prompt = handler.get("prompt") if isinstance(handler, dict) else None
+    return {"type": "agent", "prompt": prompt}
+
+
+def _handlers_and_matcher(fragment: dict) -> tuple[list, object]:
+    """Claude/Codex matcher-group fragments carry a `hooks` array of
+    handlers plus a top-level `matcher`; anything else (e.g. a Kiro CLI
+    fragment, which IS a single handler) is treated as one handler with no
+    matcher."""
+    if isinstance(fragment.get("hooks"), list):
+        return fragment["hooks"], fragment.get("matcher")
+    return [fragment], None
+
+
+def _write_kiro_ide(ir: HookIR, dest_container: Container,
+                    home: Path | None) -> WriteSet:
+    _require_cross_framework_event(ir, Framework.KIRO_IDE)
+    ws = WriteSet()
+    adapter = KiroIdeAdapter(home=home)
+    slug = _slugify(ir.source_name)
+    path = adapter.hooks_dir(dest_container) / f"assetdeck-{slug}.json"
+
+    if ir.source_framework == Framework.KIRO_IDE.value:
+        entries = [dict(ir.fragment)]
+        ws.report.add("mapped", f"{ir.event} (verbatim, same framework)")
+    else:
+        handlers, matcher = _handlers_and_matcher(ir.fragment)
+        entries = []
+        for handler in handlers:
+            entry: dict = {"trigger": ir.event, "action": _handler_action(handler)}
+            if matcher is not None:
+                entry["matcher"] = matcher
+            if isinstance(handler, dict) and "timeout" in handler:
+                entry["timeout"] = handler["timeout"]
+            entries.append(entry)
+        if matcher is not None:
+            ws.report.add(
+                "transformed", f"{ir.source_name}: matcher passed through")
+        ws.report.add("mapped", f"{ir.event} -> kiro-ide hook")
+
+    for i, entry in enumerate(entries):
+        entry["name"] = slug if i == 0 else f"{slug}-{i + 1}"
+
+    doc = {"version": "v1", "hooks": entries}
+    ws.files[path] = (json.dumps(doc, indent=2) + "\n").encode("utf-8")
+    ws.dest_kind = AssetKind.HOOK
+    ws.dest_name = f"{path.name}:{slug}"
+    return ws
+
+
+def _write_kiro_cli(ir: HookIR, dest_container: Container,
+                    home: Path | None) -> WriteSet:
+    raise TranslationError(
+        f"{ir.event}: kiro-cli hooks are embedded in a specific agent's "
+        "config and need an attachment target — refusing to write "
+        "standalone (LOSSY-8)")
+
+
+register_writer(Framework.CLAUDE, AssetKind.HOOK, _write_claude)
+register_writer(Framework.CODEX, AssetKind.HOOK, _write_codex)
+register_writer(Framework.KIRO_IDE, AssetKind.HOOK, _write_kiro_ide)
+register_writer(Framework.KIRO_CLI, AssetKind.HOOK, _write_kiro_cli)
