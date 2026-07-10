@@ -1,0 +1,219 @@
+:root {
+  color-scheme: light dark;
+  --border: #888;
+  --bg-muted: rgba(128, 128, 128, 0.12);
+  --warn: #b45309;
+  --lossy: #b91c1c;
+  --ok: #15803d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  margin: 0;
+  padding: 0;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-header h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.tab-btn {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--border);
+  background: none;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.tab-btn.is-active {
+  background: var(--bg-muted);
+  font-weight: 600;
+}
+
+.notices-badge {
+  margin-left: auto;
+  border: 1px solid var(--warn);
+  color: var(--warn);
+  background: none;
+  border-radius: 999px;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+}
+
+main {
+  padding: 1rem;
+}
+
+.transfer-view {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.pane {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.75rem;
+  min-height: 20rem;
+}
+
+.pane h2 {
+  margin-top: 0;
+  font-size: 1rem;
+}
+
+.pane select {
+  width: 100%;
+  margin-bottom: 0.75rem;
+}
+
+.asset-tree summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.25rem 0;
+}
+
+.asset-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 0.5rem;
+}
+
+.asset-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid transparent;
+  background: none;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.asset-row:hover,
+.asset-row:focus-visible {
+  background: var(--bg-muted);
+}
+
+.asset-row.selected {
+  border-color: var(--ok);
+  background: var(--bg-muted);
+}
+
+.asset-name {
+  flex: 1;
+}
+
+.badge {
+  font-size: 0.7rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.hash8 {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.empty-state {
+  opacity: 0.7;
+  font-style: italic;
+}
+
+.transfer-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: stretch;
+  padding-top: 2.5rem;
+  min-width: 9rem;
+}
+
+.transfer-actions button {
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+}
+
+.transfer-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.selection-summary {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.hint {
+  font-size: 0.75rem;
+  opacity: 0.7;
+  margin: 0.25rem 0 0;
+}
+
+dialog {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  max-width: 32rem;
+}
+
+dialog h2 {
+  margin-top: 0;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.warnings li {
+  color: var(--warn);
+}
+
+.notes li.lossy {
+  color: var(--lossy);
+  font-weight: 600;
+}
+
+.toast {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: Canvas;
+  color: CanvasText;
+}
+
+.toast-ok {
+  border-color: var(--ok);
+}
+
+.toast-error {
+  border-color: var(--lossy);
+}

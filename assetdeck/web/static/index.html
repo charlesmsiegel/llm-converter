@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>assetdeck</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="app-header">
+  <h1>assetdeck</h1>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button type="button" role="tab" id="tab-transfer" aria-controls="panel-transfer"
+            aria-selected="true" class="tab-btn is-active">Transfer</button>
+    <button type="button" role="tab" id="tab-inventory" aria-controls="panel-inventory"
+            aria-selected="false" class="tab-btn">Inventory</button>
+  </nav>
+  <button type="button" id="notices-badge" class="notices-badge" hidden>
+    <span id="notices-count">0</span> notices
+  </button>
+</header>
+
+<main>
+  <section id="panel-transfer" role="tabpanel" aria-labelledby="tab-transfer" class="transfer-view">
+    <div class="pane" id="pane-a" data-pane="a">
+      <h2>Source</h2>
+      <label for="pane-a-location">Location</label>
+      <select id="pane-a-location"></select>
+      <div id="pane-a-tree" class="asset-tree" aria-label="Source assets"></div>
+    </div>
+
+    <div class="transfer-actions">
+      <button type="button" id="action-copy" disabled>Copy &rarr;</button>
+      <button type="button" id="action-move" disabled>Move &rarr;</button>
+      <button type="button" id="action-translate" disabled>Translate &rarr;</button>
+      <div id="translate-target-wrap" hidden>
+        <label for="translate-target">Target framework</label>
+        <select id="translate-target"></select>
+        <p class="hint">Choose a framework, then click Translate again.</p>
+      </div>
+      <p id="selection-summary" class="selection-summary">No asset selected.</p>
+    </div>
+
+    <div class="pane" id="pane-b" data-pane="b">
+      <h2>Destination</h2>
+      <label for="pane-b-location">Location</label>
+      <select id="pane-b-location"></select>
+      <div id="pane-b-tree" class="asset-tree" aria-label="Destination assets"></div>
+    </div>
+  </section>
+
+  <section id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory" class="inventory-view" hidden>
+    <p>Inventory view coming soon.</p>
+  </section>
+</main>
+
+<dialog id="notices-dialog">
+  <h2>Scan notices</h2>
+  <ul id="notices-list"></ul>
+  <form method="dialog"><button type="submit">Close</button></form>
+</dialog>
+
+<dialog id="plan-dialog">
+  <h2 id="plan-dialog-title">Confirm action</h2>
+  <div id="plan-dialog-body"></div>
+  <div class="dialog-buttons">
+    <button type="button" id="plan-cancel">Cancel</button>
+    <button type="button" id="plan-confirm">Confirm</button>
+  </div>
+</dialog>
+
+<dialog id="stale-dialog">
+  <h2>Plan is stale</h2>
+  <p>The source or destination changed since this plan was built. Rebuild it to see the current effect.</p>
+  <div class="dialog-buttons">
+    <button type="button" id="stale-cancel">Cancel</button>
+    <button type="button" id="stale-rebuild">Rebuild</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite" class="toast" hidden></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

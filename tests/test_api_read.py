@@ -135,3 +135,18 @@ def test_asset_detail_400_bad_enum(client, polyglot):
     resp = client.get("/api/asset", params={
         "container": repo_key, "kind": "not-a-kind", "name": "my-skill"})
     assert resp.status_code == 400
+
+
+def test_static_serving(client):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "text/html" in resp.headers["content-type"]
+    assert "<title>assetdeck</title>" in resp.text
+
+    resp = client.get("/static/app.js")
+    assert resp.status_code == 200
+    assert "javascript" in resp.headers["content-type"]
+
+    resp = client.get("/static/style.css")
+    assert resp.status_code == 200
+    assert "css" in resp.headers["content-type"]

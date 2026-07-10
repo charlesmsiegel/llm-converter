@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from assetdeck.core.hashing import hash_json_fragment
 from assetdeck.core.ir import TranslationError, WriteSet
@@ -77,8 +78,17 @@ def _compute_token(op: str, source_sel: dict, dest_container: str,
     })
 
 
+STATIC_DIR = Path(__file__).parent / "static"
+
+
 def create_app(home: Path | None = None) -> FastAPI:
     app = FastAPI(title="assetdeck")
+
+    @app.get("/")
+    def get_index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     def _scan() -> ScanResult:
         settings = load_settings(home=home)
