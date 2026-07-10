@@ -5,6 +5,7 @@
   --warn: #b45309;
   --lossy: #b91c1c;
   --ok: #15803d;
+  --muted: #6b7280;
 }
 
 * {
@@ -216,4 +217,167 @@ dialog h2 {
 
 .toast-error {
   border-color: var(--lossy);
+}
+
+/* ---------- inventory view ---------- */
+
+.inventory-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.drift-banner {
+  border: 1px solid var(--ok);
+  color: var(--ok);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.inventory-table th,
+.inventory-table td {
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.inventory-table tbody tr {
+  cursor: pointer;
+}
+
+.inventory-table tbody tr:hover,
+.inventory-table tbody tr:focus-visible {
+  background: var(--bg-muted);
+}
+
+.sync-ok {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.sync-drift {
+  color: var(--lossy);
+  font-weight: 700;
+}
+
+.chip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.chip-select {
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 999px;
+}
+
+.chip-select.selected .badge {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.badge-unchanged {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.badge-edited {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.badge-untracked {
+  border-color: var(--muted);
+  color: var(--muted);
+}
+
+.adopt-btn {
+  font-size: 0.7rem;
+  padding: 0.1rem 0.5rem;
+  cursor: pointer;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: none;
+}
+
+/* ---------- detail drawer ---------- */
+
+.detail-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(28rem, 90vw);
+  overflow-y: auto;
+  background: Canvas;
+  color: CanvasText;
+  border-left: 1px solid var(--border);
+  padding: 1rem;
+  box-shadow: -2px 0 10px rgba(0, 0, 0, 0.2);
+}
+
+.detail-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.detail-drawer h3 {
+  font-size: 0.9rem;
+  margin: 1rem 0 0.35rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+}
+
+.detail-drawer pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg-muted);
+  padding: 0.6rem;
+  border-radius: 6px;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.history-table th,
+.history-table td {
+  text-align: left;
+  padding: 0.3rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.export-entry {
+  margin-bottom: 0.75rem;
+}
+
+.export-entry h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
 }

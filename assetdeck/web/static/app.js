@@ -6,6 +6,7 @@
  * contract this UI implements. */
 
 const FRAMEWORKS = ["claude", "kiro-ide", "kiro-cli", "codex"];
+const KINDS = ["skill", "agent", "command", "hook", "mcp_server", "context"];
 
 const state = {
   locations: [],       // /api/state locations
@@ -14,6 +15,11 @@ const state = {
   selected: null,        // the source AssetInstance-shaped object chosen in pane A
   lastPlanBody: null,    // body used for the most recent /api/plan call
   lastPlan: null,        // response of the most recent /api/plan call
+  roots: [],             // /api/state roots (inventory "no roots" empty state)
+  groups: [],            // /api/status groups
+  drawerGroup: null,      // currently open detail-drawer group ({kind, name, ...})
+  drawerContainer: null,  // container key of the instance shown in the drawer
+  drawerAsset: null,      // last /api/asset response shown in the drawer
 };
 
 function el(id) {
@@ -41,6 +47,7 @@ async function loadAll() {
     fetchJSON("/api/inventory"),
   ]);
   state.locations = stateResp.body.locations;
+  state.roots = stateResp.body.roots;
   state.instances = invResp.body.instances;
   state.notices = invResp.body.notices;
 
@@ -327,6 +334,327 @@ function showToast(message, kind) {
   }, 4000);
 }
 
+/* ---------- inventory view ---------- */
+
+function populateKindFilter() {
+  const select = el("inventory-kind-filter");
+  if (select.options.length > 1) return; // already populated
+  for (const kind of KINDS) {
+    const opt = document.createElement("option");
+    opt.value = kind;
+    opt.textContent = kind;
+    select.appendChild(opt);
+  }
+}
+
+async function loadInventoryStatus() {
+  const [stateResp, statusResp] = await Promise.all([
+    fetchJSON("/api/state"),
+    fetchJSON("/api/status"),
+  ]);
+  if (stateResp.ok) state.roots = stateResp.body.roots;
+  if (!statusResp.ok) {
+    showToast(
+      `Failed to load inventory: ${statusResp.body ? statusResp.body.error : "unknown error"}`,
+      "error");
+    return;
+  }
+  state.groups = statusResp.body.groups;
+  renderInventoryTable();
+
+  // Keep an open drawer in sync with the fresh scan (e.g. after an adopt).
+  if (state.drawerGroup) {
+    const refreshed = state.groups.find(
+      (g) => g.kind === state.drawerGroup.kind && g.name === state.drawerGroup.name);
+    if (refreshed) {
+      const stillThere = refreshed.instances.some(
+        (i) => i.container === state.drawerContainer);
+      await openDetailDrawer(refreshed, stillThere ? state.drawerContainer : null);
+    } else {
+      closeDetailDrawer();
+    }
+  }
+}
+
+function renderInventoryTable() {
+  populateKindFilter();
+  const kindFilter = el("inventory-kind-filter").value;
+  const groups = state.groups.filter((g) => !kindFilter || g.kind === kindFilter);
+
+  const rootsEmpty = el("inventory-roots-empty");
+  const driftBanner = el("inventory-drift-banner");
+  const tableEmpty = el("inventory-empty");
+  const table = el("inventory-table");
+
+  const noRoots = state.roots.length === 0;
+  rootsEmpty.hidden = !noRoots;
+  driftBanner.hidden = true;
+  tableEmpty.hidden = true;
+  table.hidden = true;
+
+  if (noRoots) {
+    return;
+  }
+
+  if (groups.length === 0) {
+    tableEmpty.hidden = false;
+    return;
+  }
+
+  table.hidden = false;
+  const anyDrift = groups.some((g) => !g.in_sync);
+  if (!anyDrift) {
+    driftBanner.hidden = false;
+    driftBanner.textContent = "No drift detected — all tracked assets are in sync.";
+  }
+
+  const body = el("inventory-table-body");
+  body.innerHTML = "";
+  for (const group of groups) {
+    body.appendChild(renderInventoryRow(group));
+  }
+}
+
+function renderInventoryRow(group) {
+  const tr = document.createElement("tr");
+
+  const kindTd = document.createElement("td");
+  kindTd.textContent = group.kind;
+  tr.appendChild(kindTd);
+
+  const nameTd = document.createElement("td");
+  nameTd.textContent = group.name;
+  tr.appendChild(nameTd);
+
+  const syncTd = document.createElement("td");
+  syncTd.textContent = group.in_sync ? "in sync" : "DRIFT";
+  syncTd.className = group.in_sync ? "sync-ok" : "sync-drift";
+  tr.appendChild(syncTd);
+
+  const instTd = document.createElement("td");
+  const chipList = document.createElement("ul");
+  chipList.className = "chip-list";
+  for (const inst of group.instances) {
+    const li = document.createElement("li");
+    li.className = "chip";
+    const badge = document.createElement("span");
+    badge.className = `badge badge-${inst.badge}`;
+    badge.textContent = `${inst.label} · ${inst.badge}`;
+    li.appendChild(badge);
+    chipList.appendChild(li);
+  }
+  instTd.appendChild(chipList);
+  tr.appendChild(instTd);
+
+  const firstContainer = group.instances[0] ? group.instances[0].container : null;
+  tr.addEventListener("click", () => openDetailDrawer(group, firstContainer));
+  return tr;
+}
+
+/* ---------- detail drawer ---------- */
+
+async function openDetailDrawer(group, container) {
+  const targetContainer = container
+    || (group.instances[0] && group.instances[0].container);
+  if (!targetContainer) {
+    showToast("No instances to show.", "error");
+    return;
+  }
+  state.drawerGroup = group;
+  state.drawerContainer = targetContainer;
+
+  el("detail-drawer-title").textContent = `${group.kind}: ${group.name}`;
+  const syncEl = el("detail-drawer-sync");
+  syncEl.textContent = group.in_sync ? "In sync" : "DRIFT — instances differ";
+  syncEl.className = group.in_sync ? "sync-ok" : "sync-drift";
+
+  renderDrawerChips(group, targetContainer);
+  el("detail-drawer").hidden = false;
+
+  await loadAssetDetail(group, targetContainer);
+}
+
+function renderDrawerChips(group, activeContainer) {
+  const list = el("detail-drawer-chips");
+  list.innerHTML = "";
+  for (const inst of group.instances) {
+    const li = document.createElement("li");
+    li.className = "chip";
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip-select";
+    if (inst.container === activeContainer) btn.classList.add("selected");
+    const badge = document.createElement("span");
+    badge.className = `badge badge-${inst.badge}`;
+    badge.textContent = `${inst.label} · ${inst.badge}`;
+    btn.appendChild(badge);
+    btn.addEventListener("click", () => openDetailDrawer(group, inst.container));
+    li.appendChild(btn);
+
+    if (inst.badge === "untracked") {
+      const adoptBtn = document.createElement("button");
+      adoptBtn.type = "button";
+      adoptBtn.className = "adopt-btn";
+      adoptBtn.textContent = "Adopt";
+      adoptBtn.addEventListener("click", () => adoptInstance(group, inst));
+      li.appendChild(adoptBtn);
+    }
+
+    list.appendChild(li);
+  }
+}
+
+async function loadAssetDetail(group, container) {
+  const params = new URLSearchParams({ container, kind: group.kind, name: group.name });
+  const resp = await fetchJSON(`/api/asset?${params.toString()}`);
+  if (!resp.ok) {
+    showToast(
+      `Failed to load asset detail: ${resp.body ? resp.body.error : "unknown error"}`,
+      "error");
+    state.drawerAsset = null;
+    renderDrawerContent(null);
+    renderDrawerHistory([]);
+    renderDrawerExport({});
+    return;
+  }
+  state.drawerAsset = resp.body;
+  renderDrawerContent(resp.body);
+  renderDrawerHistory(resp.body.history || []);
+  renderDrawerExport(resp.body.export_preview || {});
+}
+
+function renderDrawerContent(asset) {
+  const container = el("detail-drawer-content");
+  container.innerHTML = "";
+  if (!asset) {
+    const p = document.createElement("p");
+    p.className = "empty-state";
+    p.textContent = "Unable to load content.";
+    container.appendChild(p);
+    return;
+  }
+  if (asset.is_dir) {
+    const ul = document.createElement("ul");
+    for (const f of asset.files) {
+      const li = document.createElement("li");
+      li.textContent = f;
+      ul.appendChild(li);
+    }
+    container.appendChild(ul);
+  } else if (asset.content !== null) {
+    const pre = document.createElement("pre");
+    pre.textContent = asset.content;
+    container.appendChild(pre);
+  } else {
+    const p = document.createElement("p");
+    p.className = "empty-state";
+    p.textContent = "Binary or unreadable file — no preview available.";
+    container.appendChild(p);
+  }
+}
+
+function renderDrawerHistory(history) {
+  const body = el("detail-drawer-history-body");
+  const table = el("detail-drawer-history");
+  const empty = el("detail-drawer-history-empty");
+  body.innerHTML = "";
+  if (history.length === 0) {
+    table.hidden = true;
+    empty.hidden = false;
+    return;
+  }
+  table.hidden = false;
+  empty.hidden = true;
+  for (const row of history) {
+    const tr = document.createElement("tr");
+    const cells = [
+      row.ts, row.action, row.source, row.destination,
+      row.content_hash ? row.content_hash.slice(0, 8) : "",
+      (row.warnings || []).join(", "),
+    ];
+    for (const value of cells) {
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.appendChild(td);
+    }
+    body.appendChild(tr);
+  }
+}
+
+function renderDrawerExport(preview) {
+  const container = el("detail-drawer-export");
+  container.innerHTML = "";
+  const frameworks = Object.keys(preview).sort();
+  if (frameworks.length === 0) {
+    const p = document.createElement("p");
+    p.className = "empty-state";
+    p.textContent = "No other frameworks to preview.";
+    container.appendChild(p);
+    return;
+  }
+  for (const fw of frameworks) {
+    const entry = preview[fw];
+    const block = document.createElement("div");
+    block.className = "export-entry";
+
+    const heading = document.createElement("h4");
+    heading.textContent = `${fw} — ${entry.ok ? "ok" : "error"}`;
+    heading.className = entry.ok ? "sync-ok" : "sync-drift";
+    block.appendChild(heading);
+
+    if (!entry.ok) {
+      const p = document.createElement("p");
+      p.textContent = entry.error || "Refused.";
+      block.appendChild(p);
+    } else {
+      if (entry.files && entry.files.length) {
+        const ul = document.createElement("ul");
+        for (const f of entry.files) {
+          const li = document.createElement("li");
+          li.textContent = f;
+          ul.appendChild(li);
+        }
+        block.appendChild(ul);
+      }
+      if (entry.notes && entry.notes.length) {
+        const notesList = document.createElement("ul");
+        notesList.className = "notes";
+        for (const n of entry.notes) {
+          const li = document.createElement("li");
+          li.textContent = n;
+          if (n.includes("LOSSY")) li.classList.add("lossy");
+          notesList.appendChild(li);
+        }
+        block.appendChild(notesList);
+      }
+    }
+    container.appendChild(block);
+  }
+}
+
+async function adoptInstance(group, inst) {
+  const body = { container: inst.container, kind: group.kind, name: group.name };
+  const resp = await fetchJSON("/api/adopt", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!resp.ok) {
+    showToast(`Adopt failed: ${resp.body ? resp.body.error : "unknown error"}`, "error");
+    return;
+  }
+  showToast("Adopted.", "ok");
+  await loadInventoryStatus();
+}
+
+function closeDetailDrawer() {
+  state.drawerGroup = null;
+  state.drawerContainer = null;
+  state.drawerAsset = null;
+  el("detail-drawer").hidden = true;
+}
+
 /* ---------- tabs ---------- */
 
 function switchTab(tab) {
@@ -337,6 +665,9 @@ function switchTab(tab) {
   el("tab-inventory").classList.toggle("is-active", !isTransfer);
   el("panel-transfer").hidden = !isTransfer;
   el("panel-inventory").hidden = isTransfer;
+  if (!isTransfer) {
+    loadInventoryStatus();
+  }
 }
 
 /* ---------- wiring ---------- */
@@ -386,6 +717,9 @@ function wireEvents() {
 
   el("stale-cancel").addEventListener("click", () => el("stale-dialog").close());
   el("stale-rebuild").addEventListener("click", rebuildStalePlan);
+
+  el("inventory-kind-filter").addEventListener("change", renderInventoryTable);
+  el("detail-drawer-close").addEventListener("click", closeDetailDrawer);
 }
 
 document.addEventListener("DOMContentLoaded", () => {

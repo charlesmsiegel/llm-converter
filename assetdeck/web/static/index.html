@@ -50,9 +50,53 @@
   </section>
 
   <section id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory" class="inventory-view" hidden>
-    <p>Inventory view coming soon.</p>
+    <div class="inventory-toolbar">
+      <label for="inventory-kind-filter">Kind</label>
+      <select id="inventory-kind-filter">
+        <option value="">All kinds</option>
+      </select>
+    </div>
+
+    <div id="inventory-roots-empty" class="empty-state" hidden>
+      No roots configured. Add roots via <code>assetdeck roots --add</code> or settings.
+    </div>
+    <div id="inventory-drift-banner" class="drift-banner" hidden></div>
+    <p id="inventory-empty" class="empty-state" hidden>No assets found.</p>
+
+    <table id="inventory-table" class="inventory-table" hidden>
+      <thead>
+        <tr><th>Kind</th><th>Name</th><th>Sync</th><th>Instances</th></tr>
+      </thead>
+      <tbody id="inventory-table-body"></tbody>
+    </table>
   </section>
 </main>
+
+<aside id="detail-drawer" class="detail-drawer" hidden aria-label="Asset detail">
+  <div class="detail-drawer-header">
+    <h2 id="detail-drawer-title"></h2>
+    <button type="button" id="detail-drawer-close">Close</button>
+  </div>
+  <p id="detail-drawer-sync"></p>
+
+  <h3>Instances</h3>
+  <ul id="detail-drawer-chips" class="chip-list"></ul>
+
+  <h3>Content</h3>
+  <div id="detail-drawer-content"></div>
+
+  <h3>History</h3>
+  <table id="detail-drawer-history" class="history-table" hidden>
+    <thead>
+      <tr><th>Time</th><th>Action</th><th>Source</th><th>Destination</th><th>Hash</th><th>Warnings</th></tr>
+    </thead>
+    <tbody id="detail-drawer-history-body"></tbody>
+  </table>
+  <p id="detail-drawer-history-empty" class="empty-state" hidden>No history recorded.</p>
+
+  <h3>Export preview</h3>
+  <div id="detail-drawer-export"></div>
+</aside>
 
 <dialog id="notices-dialog">
   <h2>Scan notices</h2>
