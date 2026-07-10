@@ -23,3 +23,27 @@ def test_malformed_file_raises(tmp_path):
     p.write_text("{broken")
     with pytest.raises(SettingsError):
         load_settings(home=tmp_path)
+
+
+def test_non_dict_json_raises(tmp_path):
+    p = settings_path(home=tmp_path)
+    p.parent.mkdir(parents=True)
+    p.write_text("[1, 2, 3]")
+    with pytest.raises(SettingsError):
+        load_settings(home=tmp_path)
+
+
+def test_non_list_roots_raises(tmp_path):
+    p = settings_path(home=tmp_path)
+    p.parent.mkdir(parents=True)
+    p.write_text('{"roots": "abc"}')
+    with pytest.raises(SettingsError):
+        load_settings(home=tmp_path)
+
+
+def test_non_int_port_raises(tmp_path):
+    p = settings_path(home=tmp_path)
+    p.parent.mkdir(parents=True)
+    p.write_text('{"roots": [], "port": "9000"}')
+    with pytest.raises(SettingsError):
+        load_settings(home=tmp_path)

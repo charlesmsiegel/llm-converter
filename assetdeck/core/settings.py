@@ -26,11 +26,16 @@ def load_settings(home: Path | None = None) -> Settings:
         return Settings()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return Settings(
-            roots=[Path(r) for r in data.get("roots", [])],
-            port=int(data.get("port", 8437)),
-        )
-    except (json.JSONDecodeError, TypeError, ValueError) as e:
+        if not isinstance(data, dict):
+            raise SettingsError(f"{path}: expected a JSON object")
+        roots = data.get("roots", [])
+        if not isinstance(roots, list) or not all(isinstance(r, str) for r in roots):
+            raise SettingsError(f"{path}: 'roots' must be a list of strings")
+        port = data.get("port", 8437)
+        if not isinstance(port, int) or isinstance(port, bool):
+            raise SettingsError(f"{path}: 'port' must be an integer")
+        return Settings(roots=[Path(r) for r in roots], port=port)
+    except (OSError, json.JSONDecodeError) as e:
         raise SettingsError(f"{path}: {e}") from e
 
 
