@@ -40,27 +40,46 @@ class ClaudeAdapter(Adapter):
         skills_dir = base / "skills"
         if not skills_dir.is_dir():
             return
-        for entry in sorted(skills_dir.iterdir()):
-            if not entry.is_dir():
-                continue
-            if not (entry / "SKILL.md").is_file():
-                result.notices.append(f"{entry}: skill folder without SKILL.md — skipped")
-                continue
-            result.instances.append(self._instance(
-                AssetKind.SKILL, entry.name, container, entry, hash_dir(entry)))
+        try:
+            # sort by name string, NOT Path objects — Path ordering is
+            # case-insensitive on Windows, which would make discovery order
+            # platform-dependent (see hashing.py for the same rationale)
+            entries = sorted(skills_dir.iterdir(), key=lambda p: p.name)
+            for entry in entries:
+                if not entry.is_dir():
+                    continue
+                if not (entry / "SKILL.md").is_file():
+                    result.notices.append(f"{entry}: skill folder without SKILL.md — skipped")
+                    continue
+                result.instances.append(self._instance(
+                    AssetKind.SKILL, entry.name, container, entry, hash_dir(entry)))
+        except OSError as e:
+            result.notices.append(f"{skills_dir}: unreadable ({e}) — skipped")
 
     def _discover_md_tree(self, root: Path, kind: AssetKind, container: Container,
                           result: DiscoveryResult) -> None:
         if not root.is_dir():
             return
-        for f in sorted(root.rglob("*.md")):
-            name = f.relative_to(root).with_suffix("").as_posix()
-            result.instances.append(self._instance(
-                kind, name, container, f, hash_file(f)))
+        try:
+            # sort by POSIX relative path string, NOT Path objects — Path
+            # ordering is case-insensitive on Windows, which would make
+            # discovery order platform-dependent (see hashing.py)
+            files = sorted(root.rglob("*.md"), key=lambda p: p.relative_to(root).as_posix())
+            for f in files:
+                name = f.relative_to(root).with_suffix("").as_posix()
+                result.instances.append(self._instance(
+                    kind, name, container, f, hash_file(f)))
+        except OSError as e:
+            result.notices.append(f"{root}: unreadable ({e}) — skipped")
 
     def _discover_context(self, base: Path, container: Container,
                           result: DiscoveryResult) -> None:
         path = (base if container.is_global else container.repo_path) / "CLAUDE.md"
         if path.is_file():
+            try:
+                content_hash = hash_file(path)
+            except OSError as e:
+                result.notices.append(f"{path}: unreadable ({e}) — skipped")
+                return
             result.instances.append(self._instance(
-                AssetKind.CONTEXT, "CLAUDE.md", container, path, hash_file(path)))
+                AssetKind.CONTEXT, "CLAUDE.md", container, path, content_hash))

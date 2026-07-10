@@ -57,3 +57,34 @@ def test_global_discovery_uses_home(tmp_path):
     names = {(i.kind, i.name) for i in result.instances}
     assert (AssetKind.SKILL, "global-skill") in names
     assert (AssetKind.CONTEXT, "CLAUDE.md") in names
+
+
+def test_discovery_order_is_posix_string_order(tmp_path):
+    commands = tmp_path / ".claude" / "commands"
+    commands.mkdir(parents=True)
+    (commands / "a-cmd.md").write_text("a\n")
+    (commands / "B-cmd.md").write_text("b\n")
+    result = ClaudeAdapter().discover(Container.repo(tmp_path))
+    names = [i.name for i in result.instances if i.kind is AssetKind.COMMAND]
+    assert names == ["B-cmd.md"[:-3], "a-cmd.md"[:-3]]  # POSIX string order: B < a
+
+
+def test_unreadable_skills_dir_is_a_notice(tmp_path, monkeypatch):
+    skills = tmp_path / ".claude" / "skills"
+    skills.mkdir(parents=True)
+    (skills / "some-skill").mkdir()
+    (skills / "some-skill" / "SKILL.md").write_text("---\nname: some-skill\ndescription: d\n---\nX.\n")
+
+    import pathlib
+
+    real_iterdir = pathlib.Path.iterdir
+
+    def deny(self):
+        if self == skills:
+            raise PermissionError(13, "denied", str(self))
+        return real_iterdir(self)
+
+    monkeypatch.setattr(pathlib.Path, "iterdir", deny)
+    result = ClaudeAdapter().discover(Container.repo(tmp_path))
+    assert [i for i in result.instances if i.kind is AssetKind.SKILL] == []
+    assert any("skills" in n and "unreadable" in n for n in result.notices)
