@@ -1,0 +1,99 @@
+from assetdeck.core.hashing import hash_dir
+from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
+from assetdeck.core.provenance import ProvenanceStore
+from assetdeck.core.transfer import build_plan, execute_plan
+
+
+def skill_instance(repo_path):
+    """Duplicated from test_transfer_plan.py — test modules aren't importable
+    from each other under pytest's default import mode."""
+    skill = repo_path / ".claude" / "skills" / "my-skill"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: my-skill\ndescription: d\n---\nX.\n")
+    return AssetInstance(
+        kind=AssetKind.SKILL, name="my-skill", container=Container.repo(repo_path),
+        frameworks=frozenset({Framework.CLAUDE}), path=skill.resolve(),
+        content_hash="h")
+
+
+def test_copy_executes_and_records(tmp_path):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    (dest_repo / ".git").mkdir(parents=True)
+    store = ProvenanceStore(home=tmp_path / "home")
+    plan = build_plan(src, Container.repo(dest_repo))
+    result = execute_plan(plan, store=store)
+    assert result.ok, result.error
+    dest = dest_repo / ".claude" / "skills" / "my-skill"
+    assert (dest / "SKILL.md").is_file()
+    assert (tmp_path / "a" / ".claude" / "skills" / "my-skill").exists()  # copy keeps src
+    rec = store.deployment(plan.dest_identity)
+    assert rec is not None and rec.content_hash == hash_dir(dest)
+    ops = store.operations()
+    assert [o.action for o in ops] == ["copy"]
+    store.close()
+
+
+def test_move_deletes_source(tmp_path):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    (dest_repo / ".git").mkdir(parents=True)
+    plan = build_plan(src, Container.repo(dest_repo), move=True)
+    result = execute_plan(plan)
+    assert result.ok
+    assert not (tmp_path / "a" / ".claude" / "skills" / "my-skill").exists()
+    assert (dest_repo / ".claude" / "skills" / "my-skill" / "SKILL.md").is_file()
+
+
+def test_overwrite_replaces_content(tmp_path):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    old = dest_repo / ".claude" / "skills" / "my-skill"
+    old.mkdir(parents=True)
+    (old / "SKILL.md").write_text("old content\n")
+    (old / "stale.md").write_text("stale\n")
+    plan = build_plan(src, Container.repo(dest_repo))
+    result = execute_plan(plan)
+    assert result.ok
+    assert "old content" not in (old / "SKILL.md").read_text()
+    assert not (old / "stale.md").exists()  # replaced wholesale, not merged
+
+
+def test_failure_rolls_back_overwrite(tmp_path, monkeypatch):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    old = dest_repo / ".claude" / "skills" / "my-skill"
+    old.mkdir(parents=True)
+    (old / "SKILL.md").write_text("precious original\n")
+    plan = build_plan(src, Container.repo(dest_repo))
+
+    import shutil
+
+    real_copytree = shutil.copytree
+
+    def explode(src_arg, dst_arg, **kw):
+        if "rollback" in str(dst_arg):
+            return real_copytree(src_arg, dst_arg, **kw)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(shutil, "copytree", explode)
+    result = execute_plan(plan)
+    assert not result.ok
+    assert (old / "SKILL.md").read_text() == "precious original\n"
+
+
+def test_failed_move_keeps_source(tmp_path, monkeypatch):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    plan = build_plan(src, Container.repo(dest_repo), move=True)
+
+    import shutil
+
+    def explode(path, **kw):
+        raise OSError("locked")
+
+    monkeypatch.setattr(shutil, "rmtree", explode)
+    result = execute_plan(plan)
+    assert not result.ok
+    assert (tmp_path / "a" / ".claude" / "skills" / "my-skill" / "SKILL.md").is_file()
+    assert not (dest_repo / ".claude" / "skills" / "my-skill").exists()

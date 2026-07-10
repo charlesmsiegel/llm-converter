@@ -2,12 +2,16 @@
 plan never touches disk beyond existence checks; execution lives separately."""
 from __future__ import annotations
 
+import os
+import shutil
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from assetdeck.core.hashing import hash_dir, hash_file
 from assetdeck.core.model import AssetInstance, Container
 from assetdeck.core.provenance import (
-    container_key, frameworks_key, identity_for)
+    ProvenanceStore, container_key, frameworks_key, identity_for, instance_identity)
 from assetdeck.core.scanner import ADAPTERS
 
 
@@ -72,3 +76,92 @@ def build_plan(source: AssetInstance, dest_container: Container,
         container_key(dest_container), frameworks_key(source.frameworks),
         source.kind.value, source.name)
     return plan
+
+
+@dataclass
+class ExecutionResult:
+    ok: bool
+    error: str | None = None
+    performed: list[str] = field(default_factory=list)
+
+
+def _force_remove(path: Path) -> None:
+    """Remove a file or tree without shutil.rmtree (rollback must work even
+    when rmtree itself is the failure being rolled back)."""
+    if path.is_file() or path.is_symlink():
+        path.unlink()
+        return
+    for root, dirs, files in os.walk(path, topdown=False):
+        for f in files:
+            os.unlink(os.path.join(root, f))
+        for d in dirs:
+            os.rmdir(os.path.join(root, d))
+    os.rmdir(path)
+
+
+def _copy(src: Path, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_dir():
+        shutil.copytree(src, dest)
+    else:
+        shutil.copy2(src, dest)
+
+
+def execute_plan(plan: TransferPlan, store: ProvenanceStore | None = None,
+                 home: Path | None = None) -> ExecutionResult:
+    result = ExecutionResult(ok=True)
+    backup_root = Path(tempfile.mkdtemp(prefix="assetdeck-rollback-"))
+    backups: list[tuple[Path, Path]] = []   # (original dest, backup copy)
+    created: list[Path] = []
+    try:
+        for i, action in enumerate(plan.actions):
+            if action.op == "overwrite":
+                backup = backup_root / str(i)
+                _copy(action.dest_path, backup)
+                backups.append((action.dest_path, backup))
+                _force_remove(action.dest_path)
+            _copy(action.src_path, action.dest_path)
+            created.append(action.dest_path)
+            result.performed.append(f"{action.op}: {action.dest_path}")
+        if plan.move:
+            for action in plan.actions:
+                if action.src_path.is_dir():
+                    shutil.rmtree(action.src_path)
+                else:
+                    action.src_path.unlink()
+                result.performed.append(f"removed source: {action.src_path}")
+    except OSError as e:
+        for dest in created:
+            if dest.exists():
+                _force_remove(dest)
+        for original, backup in backups:
+            # Restore backup without shutil.copytree (may be the failure being
+            # rolled back).
+            if backup.is_file():
+                original.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(backup, original)
+            else:
+                if original.exists():
+                    _force_remove(original)
+                original.parent.mkdir(parents=True, exist_ok=True)
+                original.mkdir()
+                for root, dirs, files in os.walk(backup):
+                    rel_root = Path(root).relative_to(backup)
+                    dest_dir = original / rel_root
+                    dest_dir.mkdir(exist_ok=True)
+                    for f in files:
+                        shutil.copy2(Path(root) / f, dest_dir / f)
+        return ExecutionResult(ok=False, error=str(e), performed=result.performed)
+    finally:
+        _force_remove(backup_root)
+
+    if store is not None:
+        action0 = plan.actions[0]
+        content = (hash_dir(action0.dest_path) if action0.is_dir
+                   else hash_file(action0.dest_path))
+        store.record_operation(
+            "move" if plan.move else "copy",
+            instance_identity(plan.source), plan.dest_identity, content,
+            plan.warnings)
+        store.record_deployment(plan.dest_identity, content)
+    return result
