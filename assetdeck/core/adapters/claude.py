@@ -92,8 +92,8 @@ class ClaudeAdapter(Adapter):
             return None
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError) as e:
-            result.notices.append(f"{path}: unreadable JSON ({e}) — skipped")
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
+            result.notices.append(f"{path}: unreadable ({e}) — skipped")
             return None
         if not isinstance(data, dict):
             result.notices.append(f"{path}: expected a JSON object — skipped")

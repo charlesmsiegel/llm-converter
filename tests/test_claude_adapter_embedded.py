@@ -59,3 +59,23 @@ def test_settings_without_hooks_key_is_fine(tmp_path):
     result = ClaudeAdapter().discover(Container.repo(tmp_path))
     assert result.instances == []
     assert result.notices == []
+
+
+def test_locked_settings_file_is_a_notice(tmp_path, monkeypatch):
+    p = tmp_path / ".claude" / "settings.json"
+    p.parent.mkdir(parents=True)
+    p.write_text('{"hooks": {}}')
+
+    import pathlib
+
+    real_read_text = pathlib.Path.read_text
+
+    def deny(self, *args, **kwargs):
+        if self == p:
+            raise PermissionError(13, "denied", str(self))
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "read_text", deny)
+    result = ClaudeAdapter().discover(Container.repo(tmp_path))
+    assert result.instances == []
+    assert any("settings.json" in n for n in result.notices)
