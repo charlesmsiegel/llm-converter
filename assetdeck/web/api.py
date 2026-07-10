@@ -20,6 +20,7 @@ from pathlib import Path
 from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from assetdeck.core.hashing import hash_json_fragment
 from assetdeck.core.ir import TranslationError, WriteSet
@@ -63,15 +64,19 @@ def _parse_container(value: str) -> Container:
     return Container.repo(Path(value))
 
 
-def _compute_token(op: str, source_sel: dict, dest_container: str,
-                   target_framework: str | None,
+def _compute_token(op: str, source_sel: dict, source_content_hash: str,
+                   dest_container: str, target_framework: str | None,
                    preimages: dict[str, str]) -> str:
-    """sha256 over a canonical serialization of (op, source sel, dest,
-    target, preimages) — the plan/execute binding. Never cached server-side;
-    execute always rebuilds and compares."""
+    """sha256 over a canonical serialization of (op, source sel, source
+    content hash, dest, target, preimages) — the plan/execute binding. The
+    source's own content_hash is included so a source-file mutation between
+    plan and execute (not just a dest-side preimage race) also invalidates
+    the token — both re-read fresh on every rebuild. Never cached
+    server-side; execute always rebuilds and compares."""
     return hash_json_fragment({
         "op": op,
         "source": source_sel,
+        "source_content_hash": source_content_hash,
         "dest_container": dest_container,
         "target_framework": target_framework,
         "preimages": preimages,
@@ -83,6 +88,12 @@ STATIC_DIR = Path(__file__).parent / "static"
 
 def create_app(home: Path | None = None) -> FastAPI:
     app = FastAPI(title="assetdeck")
+    # Server binds 127.0.0.1 only (spec §6), but a browser on the same
+    # machine can still be pointed at a Host header naming something else
+    # (DNS rebinding); reject any request whose Host doesn't match. Starlette
+    # compares the header with any port stripped, so no wildcard/port suffix
+    # is needed for "127.0.0.1"/"localhost" to match "127.0.0.1:PORT".
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.get("/")
     def get_index() -> FileResponse:
@@ -199,7 +210,8 @@ def create_app(home: Path | None = None) -> FastAPI:
                 raise PlanRefused(str(e))
             preimages = {a.dest_path.as_posix(): (a.preimage or "")
                         for a in plan.actions}
-            token = _compute_token(op, source_sel, dest_container_str, None, preimages)
+            token = _compute_token(op, source_sel, source.content_hash,
+                                   dest_container_str, None, preimages)
             payload = {"actions": [
                 {"op": a.op, "src_path": a.src_path.as_posix(),
                  "dest_path": a.dest_path.as_posix(), "is_dir": a.is_dir}
@@ -226,8 +238,8 @@ def create_app(home: Path | None = None) -> FastAPI:
         dest_paths = sorted(ws.files, key=lambda p: p.as_posix())
         warnings = translate_dest_warnings(ws, dest_paths, dest_container, target, home)
         preimages = {p.as_posix(): h for p, h in ws.preimages.items()}
-        token = _compute_token("translate", source_sel, dest_container_str,
-                               target.value, preimages)
+        token = _compute_token("translate", source_sel, source.content_hash,
+                               dest_container_str, target.value, preimages)
         payload = {"files": [p.as_posix() for p in dest_paths]}
         return _MutationBundle(
             op="translate", token=token, payload=payload, warnings=warnings,

@@ -66,7 +66,9 @@ def test_build_server_config_app_uses_home(tmp_path):
     app, *_rest = _build_server_config(args)
 
     from fastapi.testclient import TestClient
-    client = TestClient(app)
+    # base_url must resolve to a host TrustedHostMiddleware allows — the
+    # default "testserver" would 400 this request.
+    client = TestClient(app, base_url="http://localhost")
     resp = client.get("/api/inventory")
     assert resp.status_code == 200
     names = [i["name"] for i in resp.json()["instances"]]

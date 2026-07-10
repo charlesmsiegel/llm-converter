@@ -41,7 +41,10 @@ def repos(tmp_path: Path):
 @pytest.fixture
 def client(repos):
     app = create_app(home=repos["home"])
-    return TestClient(app)
+    # base_url must resolve to a host TrustedHostMiddleware allows
+    # (127.0.0.1/localhost) — the default "testserver" would 400 every
+    # request in this file.
+    return TestClient(app, base_url="http://localhost")
 
 
 def _sel(container_key_, kind, name, framework="claude"):
@@ -122,6 +125,29 @@ def test_execute_after_on_disk_mutation_409(client, repos):
         **plan_body, "token": token, "confirm": True})
     assert resp.status_code == 409
     assert (existing / "SKILL.md").read_text() == "mutated after plan was built\n"
+
+
+def test_execute_after_source_mutation_409(client, repos):
+    """Mirrors test_execute_after_on_disk_mutation_409, but mutates the
+    SOURCE file (not the dest preimage) between plan and execute — the
+    token now binds source.content_hash, so this must also refuse with
+    409 and leave the destination untouched."""
+    src_key = container_key(Container.repo(repos["src"]))
+    dst_key = container_key(Container.repo(repos["dst"]))
+    plan_body = {
+        "op": "copy", "source": _sel(src_key, "skill", "port-me"),
+        "dest_container": dst_key, "target_framework": None}
+    token = client.post("/api/plan", json=plan_body).json()["token"]
+
+    # simulate a concurrent edit of the SOURCE between plan and execute
+    skill_file = repos["src"] / ".claude" / "skills" / "port-me" / "SKILL.md"
+    skill_file.write_text(
+        "---\nname: port-me\ndescription: d\n---\nmutated source.\n")
+
+    resp = client.post("/api/execute", json={
+        **plan_body, "token": token, "confirm": True})
+    assert resp.status_code == 409
+    assert not (repos["dst"] / ".claude").exists()
 
 
 def test_translate_end_to_end_with_notes(client, repos):

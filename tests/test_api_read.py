@@ -48,7 +48,10 @@ def polyglot(tmp_path: Path):
 @pytest.fixture
 def client(polyglot):
     app = create_app(home=polyglot["home"])
-    return TestClient(app)
+    # base_url must resolve to a host TrustedHostMiddleware allows
+    # (127.0.0.1/localhost) — the default "testserver" would 400 every
+    # request in this file.
+    return TestClient(app, base_url="http://localhost")
 
 
 def test_state_shapes(client, polyglot):
@@ -153,6 +156,13 @@ def test_asset_detail_400_bad_enum(client, polyglot):
     repo_key = container_key(Container.repo(polyglot["repo"]))
     resp = client.get("/api/asset", params={
         "container": repo_key, "kind": "not-a-kind", "name": "my-skill"})
+    assert resp.status_code == 400
+
+
+def test_untrusted_host_rejected(client):
+    """TrustedHostMiddleware guards against DNS-rebinding-style requests
+    that reach the localhost-only server with a spoofed Host header."""
+    resp = client.get("/api/state", headers={"host": "evil.example"})
     assert resp.status_code == 400
 
 
