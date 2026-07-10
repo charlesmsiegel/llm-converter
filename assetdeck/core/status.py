@@ -55,6 +55,9 @@ def compute_status(scan: ScanResult, store: ProvenanceStore) -> list[AssetGroup]
 
 def reconcile(scan: ScanResult, store: ProvenanceStore) -> list[str]:
     live = {instance_identity(i) for i in scan.instances}
+    for identity in store.defunct_identities():
+        if identity in live:
+            store.clear_defunct(identity)
     marked = []
     for identity in store.deployment_identities():
         if identity not in live:

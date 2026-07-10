@@ -110,12 +110,24 @@ class ProvenanceStore:
 
     def deployment_identities(self) -> list[str]:
         rows = self._conn.execute(
-            "SELECT identity FROM deployments WHERE defunct = 0").fetchall()
+            "SELECT identity FROM deployments WHERE defunct = 0"
+            " ORDER BY identity").fetchall()
+        return [r[0] for r in rows]
+
+    def defunct_identities(self) -> list[str]:
+        rows = self._conn.execute(
+            "SELECT identity FROM deployments WHERE defunct = 1"
+            " ORDER BY identity").fetchall()
         return [r[0] for r in rows]
 
     def mark_defunct(self, identity: str) -> None:
         self._conn.execute(
             "UPDATE deployments SET defunct = 1 WHERE identity = ?", (identity,))
+        self._conn.commit()
+
+    def clear_defunct(self, identity: str) -> None:
+        self._conn.execute(
+            "UPDATE deployments SET defunct = 0 WHERE identity = ?", (identity,))
         self._conn.commit()
 
     def operations(self, limit: int = 50) -> list[OperationRecord]:

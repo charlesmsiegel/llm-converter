@@ -47,3 +47,19 @@ def test_reconcile_marks_vanished_deployments(tmp_path):
     assert store.deployment("gone|claude|skill|ghost").defunct
     assert not store.deployment(instance_identity(live)).defunct
     store.close()
+
+
+def test_reconcile_resurrects_returning_deployment(tmp_path):
+    live = inst(tmp_path, "ra", "s", "h")
+    store = ProvenanceStore(home=tmp_path / "home")
+    store.record_deployment(instance_identity(live), "h")
+    store.mark_defunct(instance_identity(live))
+    assert store.deployment(instance_identity(live)).defunct
+
+    reconcile(ScanResult(instances=[live]), store)
+
+    rec = store.deployment(instance_identity(live))
+    assert not rec.defunct
+    (group,) = compute_status(ScanResult(instances=[live]), store)
+    assert group.statuses[0].badge is Badge.UNCHANGED
+    store.close()
