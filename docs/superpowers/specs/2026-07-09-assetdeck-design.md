@@ -253,9 +253,14 @@ Functional skeleton first; a dedicated visual-design pass (frontend-design /
 the structure.
 
 **Implementation status (Plan 6):** transfer view, inventory/status view, and
-detail drawer are implemented as a functional skeleton (`assetdeck serve`) —
-plan-confirm dialogs, warnings, and LOSSY notes are wired end-to-end; the
-visual-design pass described above remains deferred.
+detail drawer are implemented (`assetdeck serve`) — plan-confirm dialogs,
+warnings, and LOSSY notes are wired end-to-end. The visual-design pass has
+since landed: four selectable themes (terminal, utility, commander, workbench)
+driven by `body[data-theme]`, persisted in localStorage with a "system"
+default that follows the OS scheme (dark → terminal, light → utility), plus a
+read-only demo-data fallback when the server is unreachable. The pass changed
+the look only — DOM structure, API contract, and the plan-then-execute flow
+are unchanged.
 
 **Transfer view (primary):**
 
