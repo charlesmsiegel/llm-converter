@@ -43,3 +43,11 @@ class Adapter(ABC):
         one file holds many named entries), or None if this adapter has no
         such file for the kind."""
         return None
+
+    def dest_warnings(self, kind: AssetKind, dest_path: Path,
+                      container: Container) -> list[str]:
+        """Framework-specific cautions about writing to `dest_path` (e.g.
+        Codex's trust-gating of project `.codex/` files), beyond the
+        generic overwrite/no-git warnings transfer.py already computes.
+        Default: none."""
+        return []

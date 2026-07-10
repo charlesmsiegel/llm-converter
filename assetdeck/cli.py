@@ -9,7 +9,8 @@ from assetdeck.core.ir import TranslationError
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 from assetdeck.core.scanner import ADAPTERS, scan
 from assetdeck.core.settings import SettingsError, load_settings, save_settings
-from assetdeck.core.transfer import build_plan, execute_plan, execute_writes, TransferError
+from assetdeck.core.transfer import (
+    build_plan, dest_container_warnings, execute_plan, execute_writes, TransferError)
 from assetdeck.core.provenance import ProvenanceStore, instance_identity
 from assetdeck.core.status import compute_status, reconcile, Badge
 from assetdeck.core.translate import from_ir, to_ir
@@ -183,9 +184,16 @@ def _cmd_translate(args) -> int:
         print(f"write: {dest}")
         if dest.exists():
             warnings.append(f"{dest}: destination exists and will be overwritten")
-    if dest_container.is_global or not (dest_container.repo_path / ".git").exists():
-        warnings.append("destination is not under version control — "
-                        "no undo beyond assetdeck's own rollback")
+    warnings.extend(dest_container_warnings(dest_container))
+    adapter_warnings: list[str] = []
+    for adapter_cls in ADAPTERS:
+        adapter = adapter_cls(home=args.home)
+        if target not in adapter.emits:
+            continue
+        for dest in dest_paths:
+            adapter_warnings.extend(
+                adapter.dest_warnings(ws.dest_kind, dest, dest_container))
+    warnings.extend(dict.fromkeys(adapter_warnings))
     for w in warnings:
         print(f"warning: {w}")
     if not args.yes:

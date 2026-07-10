@@ -47,6 +47,16 @@ def _pick_adapter(source: AssetInstance, home: Path | None):
     return None
 
 
+def dest_container_warnings(dest_container: Container) -> list[str]:
+    """The generic "no undo beyond assetdeck's rollback" warning shared by
+    every verb that writes into a container without git coverage — global
+    scope, or a repo missing `.git`."""
+    if dest_container.is_global or not (dest_container.repo_path / ".git").exists():
+        return ["destination is not under version control — "
+                "no undo beyond assetdeck's own rollback"]
+    return []
+
+
 def build_plan(source: AssetInstance, dest_container: Container,
                move: bool = False, home: Path | None = None) -> TransferPlan:
     adapter = _pick_adapter(source, home)
@@ -74,9 +84,8 @@ def build_plan(source: AssetInstance, dest_container: Container,
         src_path=source.path, dest_path=dest, is_dir=source.path.is_dir()))
     if exists:
         plan.warnings.append(f"{dest}: destination exists and will be overwritten")
-    if dest_container.is_global or not (dest_container.repo_path / ".git").exists():
-        plan.warnings.append("destination is not under version control — "
-                             "no undo beyond assetdeck's own rollback")
+    plan.warnings.extend(dest_container_warnings(dest_container))
+    plan.warnings.extend(adapter.dest_warnings(source.kind, dest, dest_container))
     if move:
         plan.warnings.append(
             f"move: source {source.path} will be removed after copy")

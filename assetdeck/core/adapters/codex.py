@@ -19,6 +19,10 @@ _FRAMEWORKS = frozenset({Framework.CODEX})
 
 _CONTEXT_NAMES = ("AGENTS.md", "AGENTS.override.md")
 
+_TRUST_GATE_WARNING = (
+    "codex trust-gates project .codex/ files and hash-trusts hooks — "
+    "expect a re-trust prompt")
+
 
 class CodexAdapter(Adapter):
     framework = Framework.CODEX
@@ -195,3 +199,15 @@ class CodexAdapter(Adapter):
             root = self._home if container.is_global else container.repo_path
             return root / ".codex" / "hooks.json"
         return None
+
+    def dest_warnings(self, kind: AssetKind, dest_path: Path,
+                      container: Container) -> list[str]:
+        # hash-trust applies to hooks.json regardless of scope; project-level
+        # trust-gating of .codex/ only bites repo containers (spec CLAUDE.md
+        # gotchas: "Codex hash-trusts hooks and trust-gates project-level
+        # .codex/").
+        if dest_path.name == "hooks.json":
+            return [_TRUST_GATE_WARNING]
+        if not container.is_global and ".codex" in dest_path.parts:
+            return [_TRUST_GATE_WARNING]
+        return []
