@@ -60,8 +60,12 @@ def build_plan(source: AssetInstance, dest_container: Container,
             f"{source.kind.value} '{source.name}' is not file-shaped for "
             f"{frameworks_key(source.frameworks)}; config-embedded assets "
             "arrive with Plan 4")
-    if dest.resolve() == source.path.resolve():
+    src_resolved = source.path.resolve()
+    dest_resolved = dest.resolve()
+    if dest_resolved == src_resolved:
         raise TransferError("source and destination are the same file")
+    if dest_resolved.is_relative_to(src_resolved) or src_resolved.is_relative_to(dest_resolved):
+        raise TransferError("source and destination overlap — refusing")
 
     plan = TransferPlan(source=source, dest_container=dest_container, move=move)
     exists = dest.exists()

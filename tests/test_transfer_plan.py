@@ -71,6 +71,14 @@ def test_move_plan_warns_source_removed(tmp_path):
     assert any("will be removed" in w for w in plan.warnings)
 
 
+def test_overlapping_source_and_destination_refused(tmp_path):
+    src = skill_instance(tmp_path / "a")
+    nested_repo = src.path / "nested-repo"
+    nested_repo.mkdir(parents=True)
+    with pytest.raises(TransferError, match="overlap"):
+        build_plan(src, Container.repo(nested_repo))
+
+
 def test_kiro_dialects_do_not_cross(tmp_path):
     ide_agent_file = tmp_path / "a" / ".kiro" / "agents" / "deploy.md"
     ide_agent_file.parent.mkdir(parents=True)
