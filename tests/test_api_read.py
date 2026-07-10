@@ -1,0 +1,137 @@
+"""Task 2: read-side web API. The web layer is DUMB (CLAUDE.md invariant) —
+these tests assert response *shapes*, not re-derive core logic."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from assetdeck.core.provenance import container_key
+from assetdeck.core.model import Container
+from assetdeck.core.settings import Settings, save_settings
+from assetdeck.web.api import create_app
+
+
+@pytest.fixture
+def polyglot(tmp_path: Path):
+    """One repo carrying a claude skill, a shared kiro skill, and a codex
+    context file — plus a scan root pointing at a directory that doesn't
+    exist, so the "notices surfaced" behavior has something to surface."""
+    home = tmp_path / "home"
+    code_root = tmp_path / "code"
+    repo = code_root / "myrepo"
+    (repo / ".git").mkdir(parents=True)
+
+    skill = repo / ".claude" / "skills" / "my-skill"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text(
+        "---\nname: my-skill\ndescription: does things\n---\nInstructions.\n")
+    (skill / "references").mkdir()
+    (skill / "references" / "ref.md").write_text("extra\n")
+
+    kshared = repo / ".kiro" / "skills" / "shared-skill"
+    kshared.mkdir(parents=True)
+    (kshared / "SKILL.md").write_text(
+        "---\nname: shared-skill\ndescription: d\n---\nShared.\n")
+
+    (repo / "AGENTS.md").write_text("# myrepo\n")
+
+    missing_root = tmp_path / "does-not-exist"
+    save_settings(Settings(roots=[code_root, missing_root]), home=home)
+    return {"home": home, "repo": repo, "code_root": code_root}
+
+
+@pytest.fixture
+def client(polyglot):
+    app = create_app(home=polyglot["home"])
+    return TestClient(app)
+
+
+def test_state_shapes(client, polyglot):
+    resp = client.get("/api/state")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["roots"] == [
+        polyglot["code_root"].as_posix(), (polyglot["home"].parent / "does-not-exist").as_posix()]
+
+    by_container = {loc["container"]: loc for loc in body["locations"]}
+    assert "global" in by_container
+    repo_key = container_key(Container.repo(polyglot["repo"]))
+    assert repo_key in by_container
+    repo_loc = by_container[repo_key]
+    assert repo_loc["label"] == "myrepo"
+    assert set(repo_loc["frameworks"]) == {"claude", "kiro-ide", "kiro-cli", "codex"}
+
+
+def test_inventory_shapes_and_notices(client, polyglot):
+    resp = client.get("/api/inventory")
+    assert resp.status_code == 200
+    body = resp.json()
+    names = {i["name"] for i in body["instances"]}
+    assert {"my-skill", "shared-skill", "AGENTS.md"} <= names
+
+    my_skill = next(i for i in body["instances"] if i["name"] == "my-skill")
+    assert my_skill.keys() == {
+        "container", "label", "frameworks", "kind", "name", "hash", "path"}
+    assert my_skill["kind"] == "skill"
+    assert my_skill["frameworks"] == ["claude"]
+    assert my_skill["label"] == "myrepo"
+
+    assert any("does-not-exist" in n for n in body["notices"])
+
+
+def test_status_shapes(client):
+    resp = client.get("/api/status")
+    assert resp.status_code == 200
+    body = resp.json()
+    groups = {g["name"]: g for g in body["groups"]}
+    assert "my-skill" in groups
+    g = groups["my-skill"]
+    assert g["kind"] == "skill"
+    assert g["in_sync"] is True
+    (inst,) = g["instances"]
+    assert inst.keys() == {"container", "label", "badge", "deployed_at", "hash"}
+    assert inst["badge"] == "untracked"
+    assert inst["deployed_at"] is None
+
+
+def test_asset_detail_skill_with_export_preview(client, polyglot):
+    repo_key = container_key(Container.repo(polyglot["repo"]))
+    resp = client.get("/api/asset", params={
+        "container": repo_key, "kind": "skill", "name": "my-skill",
+        "framework": "claude"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["content"] is None
+    assert body["is_dir"] is True
+    assert set(body["files"]) == {"SKILL.md", "references/ref.md"}
+    assert body["history"] == []
+
+    preview = body["export_preview"]
+    assert "claude" not in preview
+    assert set(preview.keys()) == {"kiro-ide", "kiro-cli", "codex"}
+    for fw in ("kiro-ide", "kiro-cli", "codex"):
+        entry = preview[fw]
+        assert entry.keys() == {"ok", "files", "notes", "error"}
+        assert entry["ok"] is True
+        assert entry["files"]
+        assert entry["error"] is None
+
+    # export_preview must be a dry run: nothing written to disk anywhere.
+    assert not (polyglot["repo"] / ".kiro").exists() or not any(
+        (polyglot["repo"] / ".kiro" / "skills" / "my-skill").glob("*"))
+
+
+def test_asset_detail_404_unknown_asset(client, polyglot):
+    repo_key = container_key(Container.repo(polyglot["repo"]))
+    resp = client.get("/api/asset", params={
+        "container": repo_key, "kind": "skill", "name": "does-not-exist"})
+    assert resp.status_code == 404
+
+
+def test_asset_detail_400_bad_enum(client, polyglot):
+    repo_key = container_key(Container.repo(polyglot["repo"]))
+    resp = client.get("/api/asset", params={
+        "container": repo_key, "kind": "not-a-kind", "name": "my-skill"})
+    assert resp.status_code == 400
