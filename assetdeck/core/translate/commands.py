@@ -6,6 +6,7 @@ becomes a wrapped SKILL (kind-change, LOSSY-6); Kiro IDE has no command
 surface at all and refuses (LOSSY-7)."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import yaml
@@ -19,6 +20,10 @@ from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 from assetdeck.core.translate import register_reader, register_writer
 
 _PROMPT_FRAMEWORKS = (Framework.CLAUDE, Framework.KIRO_CLI)
+# $ARGUMENTS, $1, $A, ... — anything shaped like a placeholder ($[A-Z0-9]
+# already covers $ARGUMENTS, since 'A' is in that class), not every literal
+# dollar sign in the body.
+_PLACEHOLDER_RE = re.compile(r"\$[A-Z0-9]")
 
 
 def _read(instance: AssetInstance, home: Path | None) -> CommandIR:
@@ -80,7 +85,8 @@ def _write_prompt(target: Framework):
         ws = WriteSet()
         ws.files[dest] = text.encode("utf-8")
         ws.report.add("mapped", f"{ir.name} -> {target.value} command prompt")
-        ws.report.add("mapped", "placeholders passed through")
+        if _PLACEHOLDER_RE.search(ir.body):
+            ws.report.add("mapped", "placeholders passed through")
         _note_dropped_frontmatter(ir, ws, _PROMPT_EMITTED_KEYS)
         ws.dest_kind = AssetKind.COMMAND
         ws.dest_name = ir.name

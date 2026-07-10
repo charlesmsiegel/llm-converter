@@ -100,6 +100,28 @@ def test_codex_command_to_repo_falls_back_to_skill_wrap(tmp_path):
     assert any(n.level == "kind-change" for n in ws.report.notes)
 
 
+def test_placeholders_note_only_when_body_has_placeholders(tmp_path):
+    with_placeholder = cmd_instance(
+        tmp_path, "---\ndescription: d\n---\nFix $ARGUMENTS.\n")
+    ws = from_ir(to_ir(with_placeholder), Framework.KIRO_CLI,
+                Container.repo(tmp_path / "dst1"))
+    assert any(n.detail == "placeholders passed through" for n in ws.report.notes)
+
+    p = tmp_path / "src2" / ".claude" / "commands" / "fix-issue.md"
+    p.parent.mkdir(parents=True)
+    text = "---\ndescription: d\n---\nNo placeholders in this body at all.\n"
+    p.write_text(text, encoding="utf-8")
+    no_placeholder = AssetInstance(
+        kind=AssetKind.COMMAND, name="fix-issue",
+        container=Container.repo(tmp_path / "src2"),
+        frameworks=frozenset({Framework.CLAUDE}), path=p.resolve(),
+        content_hash="h")
+    ws2 = from_ir(to_ir(no_placeholder), Framework.KIRO_CLI,
+                 Container.repo(tmp_path / "dst2"))
+    assert not any(n.detail == "placeholders passed through"
+                  for n in ws2.report.notes)
+
+
 def test_dropped_frontmatter_keys_reported(tmp_path):
     text = ("---\ndescription: fixes issues\nallowed-tools: [Bash]\n---\n"
             "Fix $ARGUMENTS.\n")

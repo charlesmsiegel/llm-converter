@@ -18,7 +18,11 @@ from assetdeck.core.translate import register_reader, register_writer
 
 def _read(instance: AssetInstance, home: Path | None) -> SkillIR:
     files: dict[str, bytes] = {}
-    for f in sorted(instance.path.rglob("*")):
+    # sort by POSIX relative path string, NOT Path objects — Path ordering is
+    # case-insensitive on Windows, which would make discovery order
+    # platform-dependent (see hashing.py for the same rationale)
+    for f in sorted(instance.path.rglob("*"),
+                    key=lambda p: p.relative_to(instance.path).as_posix()):
         if f.is_file():
             files[f.relative_to(instance.path).as_posix()] = f.read_bytes()
     skill_md = files.get("SKILL.md")
