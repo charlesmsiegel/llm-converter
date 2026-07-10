@@ -1,0 +1,80 @@
+"""Canonical per-kind IRs (spec §5). Each IR is the join of framework
+capabilities; `raw`/`files` carry the source verbatim so same-framework
+round-trips are byte-identical."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+class TranslationError(ValueError):
+    pass
+
+
+@dataclass
+class TranslationNote:
+    level: str            # "mapped" | "transformed" | "dropped" | "kind-change"
+    detail: str
+    issue: str | None = None
+
+
+@dataclass
+class TranslationReport:
+    notes: list[TranslationNote] = field(default_factory=list)
+
+    def add(self, level: str, detail: str, issue: str | None = None) -> None:
+        self.notes.append(TranslationNote(level, detail, issue))
+
+    def lines(self) -> list[str]:
+        out = []
+        for n in self.notes:
+            suffix = f" [{n.issue}]" if n.issue else ""
+            out.append(f"{n.level}: {n.detail}{suffix}")
+        return out
+
+
+@dataclass
+class WriteSet:
+    """What a translation wants to write: absolute dest path → bytes."""
+    files: dict[Path, bytes] = field(default_factory=dict)
+    report: TranslationReport = field(default_factory=TranslationReport)
+
+
+@dataclass
+class SkillIR:
+    name: str
+    description: str
+    files: dict[str, bytes]        # rel posix path → bytes; includes SKILL.md
+    source_framework: str
+
+
+@dataclass
+class ContextIR:
+    name: str                      # source name: CLAUDE.md / AGENTS.md / steering/x.md
+    body: str
+    inclusion: dict                # kiro steering frontmatter; {} when none
+    raw: str
+    source_framework: str
+
+
+@dataclass
+class CommandIR:
+    name: str
+    description: str | None
+    argument_hint: str | None
+    body: str
+    frontmatter: dict
+    raw: str
+    source_framework: str
+
+
+@dataclass
+class AgentIR:
+    name: str
+    description: str | None
+    instructions: str
+    model: str | None
+    tools: list | None
+    extras: dict                   # unmapped source fields, keyed by field name
+    raw: str
+    source_framework: str

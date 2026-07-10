@@ -1,0 +1,52 @@
+"""to_ir/from_ir dispatch. Framework modules register per-kind readers and
+writers; cross-framework translation is reader → writer."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from assetdeck.core.ir import TranslationError, WriteSet
+from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
+
+# (framework, kind) -> callable(instance, home) -> IR
+_READERS: dict[tuple[Framework, AssetKind], object] = {}
+# (framework, kind) -> callable(ir, dest_container, home) -> WriteSet
+_WRITERS: dict[tuple[Framework, AssetKind], object] = {}
+
+
+def register_reader(framework: Framework, kind: AssetKind, fn) -> None:
+    _READERS[(framework, kind)] = fn
+
+
+def register_writer(framework: Framework, kind: AssetKind, fn) -> None:
+    _WRITERS[(framework, kind)] = fn
+
+
+def _source_framework(instance: AssetInstance) -> Framework:
+    # shared-kiro instances: either dialect key reads the same file
+    return sorted(instance.frameworks)[0]
+
+
+def to_ir(instance: AssetInstance, home: Path | None = None):
+    key = (_source_framework(instance), instance.kind)
+    reader = _READERS.get(key)
+    if reader is None:
+        raise TranslationError(
+            f"no reader for {key[0].value}/{key[1].value} (config-embedded "
+            "kinds arrive with Plan 5)")
+    return reader(instance, home)
+
+
+def from_ir(ir, target: Framework, dest_container: Container,
+            home: Path | None = None) -> WriteSet:
+    kind = _ir_kind(ir)
+    writer = _WRITERS.get((target, kind))
+    if writer is None:
+        raise TranslationError(
+            f"no writer for {target.value}/{kind.value}")
+    return writer(ir, dest_container, home)
+
+
+def _ir_kind(ir) -> AssetKind:
+    from assetdeck.core.ir import AgentIR, CommandIR, ContextIR, SkillIR
+    return {SkillIR: AssetKind.SKILL, ContextIR: AssetKind.CONTEXT,
+            CommandIR: AssetKind.COMMAND, AgentIR: AssetKind.AGENT}[type(ir)]
