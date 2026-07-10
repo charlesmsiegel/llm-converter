@@ -242,8 +242,14 @@ visual-design pass described above remains deferred.
 
 **Transfer view (primary):**
 
-- Left rail: location picker — globals and discovered repos, badged with the
-  frameworks each contains.
+- Left rail: location picker — one entry per framework's global scope
+  (`global · claude → ~/.claude`, `global · codex → ~/.codex, ~/.agents`, …)
+  plus discovered repos, each shown with its on-disk path and badged with the
+  frameworks it contains. The per-framework global split is selection-level
+  only (§4's `Location = (container, framework)`): container identity — and
+  therefore provenance keys — stays the undivided global container. Picking a
+  framework's global slice as a copy/move destination refuses sources not
+  tagged with that framework (copy never converts; translate does).
 - Two panes, each showing any chosen location's assets as a tree grouped by kind.
   Repo↔repo, repo↔global, global↔global all valid.
 - Drag between panes (native HTML5 drag-and-drop) or select + toolbar buttons.

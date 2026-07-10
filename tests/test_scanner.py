@@ -1,5 +1,5 @@
-from assetdeck.core.model import AssetKind, Container
-from assetdeck.core.scanner import scan
+from assetdeck.core.model import AssetKind, Container, Framework
+from assetdeck.core.scanner import list_locations, scan
 
 
 def make_repo_with_skill(root, repo_name, skill_name):
@@ -65,6 +65,44 @@ def test_same_content_hashes_identically_across_repos(tmp_path):
     result = scan([root], home=tmp_path / "home")
     hashes = {i.content_hash for i in result.instances if i.name == "same-skill"}
     assert len(hashes) == 1
+
+
+def test_list_locations_splits_global_per_framework(tmp_path):
+    root = tmp_path / "github"
+    home = tmp_path / "home"
+    make_repo_with_skill(root, "repo-a", "skill-a")
+    result = scan([root], home=home)
+    locations = list_locations(result, home=home)
+
+    globals_ = [loc for loc in locations if loc.container.is_global]
+    assert [loc.framework for loc in globals_] == list(Framework)
+    assert [loc.key for loc in globals_] == [
+        "global:claude", "global:kiro-ide", "global:kiro-cli", "global:codex"]
+    by_fw = {loc.framework: loc for loc in globals_}
+    assert by_fw[Framework.CLAUDE].label == "global · claude"
+    assert by_fw[Framework.CLAUDE].path == "~/.claude"
+    assert by_fw[Framework.KIRO_IDE].path == "~/.kiro"
+    assert by_fw[Framework.KIRO_CLI].path == "~/.kiro"
+    assert by_fw[Framework.CODEX].path == "~/.codex, ~/.agents"
+    assert by_fw[Framework.CODEX].frameworks == ("codex",)
+
+    # global slices come first, repos after — in scan order, with full paths
+    repo = locations[len(globals_)]
+    assert repo.framework is None
+    assert repo.label == "repo-a"
+    assert repo.key == (root / "repo-a").resolve().as_posix()
+    assert repo.path == repo.key  # repo not under home → absolute path
+    assert repo.frameworks == ("claude",)
+
+
+def test_list_locations_repo_under_home_abbreviated(tmp_path):
+    home = tmp_path / "home"
+    root = home / "code"
+    make_repo_with_skill(root, "repo-a", "skill-a")
+    result = scan([root], home=home)
+    (repo,) = [loc for loc in list_locations(result, home=home)
+               if not loc.container.is_global]
+    assert repo.path == "~/code/repo-a"
 
 
 def test_unreadable_root_is_a_notice_not_a_crash(tmp_path, monkeypatch):

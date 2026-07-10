@@ -32,6 +32,9 @@ class CodexAdapter(Adapter):
     def __init__(self, home: Path | None = None) -> None:
         self._home = home or Path.home()
 
+    def global_roots(self) -> tuple[Path, ...]:
+        return (self._home / ".codex", self._home / ".agents")
+
     def _instance(self, kind: AssetKind, name: str, container: Container,
                   path: Path, content_hash: str) -> AssetInstance:
         return AssetInstance(kind=kind, name=name, container=container,

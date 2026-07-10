@@ -27,7 +27,7 @@ from assetdeck.core.ir import TranslationError, WriteSet
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 from assetdeck.core.provenance import ProvenanceStore, container_key, instance_identity
 from assetdeck.core.record import provenance_record_translation
-from assetdeck.core.scanner import ScanResult, scan
+from assetdeck.core.scanner import ScanResult, list_locations, scan
 from assetdeck.core.settings import SettingsError, add_root, load_settings, remove_root
 from assetdeck.core.status import AssetGroup, compute_status, reconcile
 from assetdeck.core.surgery import SurgeryError
@@ -58,10 +58,19 @@ class _MutationBundle:
     write_set: WriteSet | None = None
 
 
-def _parse_container(value: str) -> Container:
+def _parse_container(value: str) -> tuple[Container, Framework | None]:
+    """Accepts 'global' (the whole global scope), 'global:<framework>' (one
+    framework's slice of it — the GUI's per-framework global entries; see
+    core.scanner.location_key), or a repo path."""
     if value == "global":
-        return Container.global_scope()
-    return Container.repo(Path(value))
+        return Container.global_scope(), None
+    if value.startswith("global:"):
+        try:
+            fw = Framework(value.removeprefix("global:"))
+        except ValueError:
+            raise PlanRefused(f"unknown global scope: {value!r}")
+        return Container.global_scope(), fw
+    return Container.repo(Path(value)), None
 
 
 def _compute_token(op: str, source_sel: dict, source_content_hash: str,
@@ -111,7 +120,7 @@ def create_app(home: Path | None = None) -> FastAPI:
         result = _scan()
         return {
             "roots": [r.as_posix() for r in settings.roots],
-            "locations": _serialize_locations(result),
+            "locations": _serialize_locations(result, home),
         }
 
     @app.post("/api/roots")
@@ -228,11 +237,12 @@ def create_app(home: Path | None = None) -> FastAPI:
         dest_container_str = body.get("dest_container")
         if not dest_container_str:
             raise PlanRefused("dest_container is required")
-        dest_container = _parse_container(dest_container_str)
+        dest_container, dest_framework = _parse_container(dest_container_str)
 
         if op in ("copy", "move"):
             try:
-                plan = build_plan(source, dest_container, move=(op == "move"), home=home)
+                plan = build_plan(source, dest_container, move=(op == "move"),
+                                  home=home, dest_framework=dest_framework)
             except (TransferError, OSError) as e:
                 raise PlanRefused(str(e))
             preimages = {a.dest_path.as_posix(): (a.preimage or "")
@@ -255,6 +265,10 @@ def create_app(home: Path | None = None) -> FastAPI:
             target = Framework(target_str)
         except ValueError:
             raise PlanRefused(f"unknown target_framework: {target_str!r}")
+        if dest_framework is not None and target is not dest_framework:
+            raise PlanRefused(
+                f"destination is the {dest_framework.value} scope but "
+                f"target_framework is {target.value}")
         try:
             ws = from_ir(to_ir(source, home=home), target, dest_container, home=home)
         except (TranslationError, SurgeryError, OSError) as e:
@@ -385,24 +399,17 @@ def _serialize_instance(inst: AssetInstance) -> dict:
     }
 
 
-def _serialize_locations(result: ScanResult) -> list[dict]:
-    order: dict[str, Container] = {}
-    frameworks: dict[str, set[str]] = {}
-    for container in result.containers:
-        key = container_key(container)
-        if key not in order:
-            order[key] = container
-            frameworks[key] = set()
-    for inst in result.instances:
-        key = container_key(inst.container)
-        if key not in order:
-            order[key] = inst.container
-            frameworks[key] = set()
-        frameworks[key].update(f.value for f in inst.frameworks)
+def _serialize_locations(result: ScanResult, home: Path | None) -> list[dict]:
     return [
-        {"container": key, "label": order[key].label,
-         "frameworks": sorted(frameworks[key])}
-        for key in order
+        {
+            "container": loc.key,
+            "scan_container": container_key(loc.container),
+            "framework": loc.framework.value if loc.framework else None,
+            "label": loc.label,
+            "path": loc.path,
+            "frameworks": list(loc.frameworks),
+        }
+        for loc in list_locations(result, home=home)
     ]
 
 

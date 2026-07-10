@@ -63,7 +63,18 @@ def dest_container_warnings(dest_container: Container) -> list[str]:
 
 
 def build_plan(source: AssetInstance, dest_container: Container,
-               move: bool = False, home: Path | None = None) -> TransferPlan:
+               move: bool = False, home: Path | None = None,
+               dest_framework: Framework | None = None) -> TransferPlan:
+    """dest_framework, when given, pins the destination to one framework's
+    slice of a container (the GUI's per-framework global entries). Copy/move
+    never converts between frameworks, so a source not tagged with that
+    framework is refused up front instead of silently landing in the
+    source framework's paths."""
+    if dest_framework is not None and dest_framework not in source.frameworks:
+        raise TransferError(
+            f"asset belongs to {frameworks_key(source.frameworks)} but the "
+            f"destination is the {dest_framework.value} scope — copy/move "
+            "never converts between frameworks; use translate")
     adapter = _pick_adapter(source, home)
     if adapter is None:
         raise TransferError(

@@ -44,6 +44,13 @@ class Adapter(ABC):
         such file for the kind."""
         return None
 
+    def global_roots(self) -> tuple[Path, ...]:
+        """The home-scoped directories this adapter's global assets live
+        under (e.g. `~/.claude`; codex spans `~/.codex` and `~/.agents`).
+        Display metadata so GUIs/CLIs can say where a global-scope location
+        points on disk — discovery never consults it."""
+        return ()
+
     def dest_warnings(self, kind: AssetKind, dest_path: Path,
                       container: Container) -> list[str]:
         """Framework-specific cautions about writing to `dest_path` (e.g.

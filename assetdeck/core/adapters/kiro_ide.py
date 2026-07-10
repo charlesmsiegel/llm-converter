@@ -25,6 +25,9 @@ class KiroIdeAdapter(Adapter):
         root = self._home if container.is_global else container.repo_path
         return root / ".kiro"
 
+    def global_roots(self) -> tuple[Path, ...]:
+        return (self._home / ".kiro",)
+
     def hooks_dir(self, container: Container) -> Path:
         """Directory holding standalone hook files (legacy *.kiro.hook and
         current aggregated {version, hooks[]} JSON) — the only kind-embedded
