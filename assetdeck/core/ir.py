@@ -95,3 +95,12 @@ class McpServerIR:
     name: str
     config: dict                   # raw source fragment (mcpServers[name] / mcp_servers[name])
     source_framework: str
+
+
+@dataclass
+class HookIR:
+    event: str                     # canonical claude event name (or raw source event
+                                    # when unmapped/unmappable; write-side refuses)
+    fragment: dict                 # raw source matcher-group entry, untouched
+    source_framework: str
+    source_name: str               # source instance name, e.g. "settings.json:PreToolUse[0]"

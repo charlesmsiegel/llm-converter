@@ -15,23 +15,14 @@ def test_report_lines_include_issue_tags():
                          "dropped: inclusion: fileMatch [LOSSY-1]"]
 
 
-def test_to_ir_without_reader_names_plan_5(tmp_path):
-    hook = AssetInstance(
-        kind=AssetKind.HOOK, name="settings.json:Stop[0]",
+def test_to_ir_without_reader_for_unsupported_kind_framework_pair(tmp_path):
+    # Kiro IDE has no COMMAND concept (prompts are Kiro CLI-only) — no
+    # reader is ever registered for this (framework, kind) pair, so the
+    # generic "no reader" message format applies.
+    inst = AssetInstance(
+        kind=AssetKind.COMMAND, name="whatever",
         container=Container.repo(tmp_path),
-        frameworks=frozenset({Framework.CLAUDE}),
-        path=tmp_path / ".claude" / "settings.json", content_hash="h")
-    with pytest.raises(TranslationError, match="Plan 5"):
-        to_ir(hook)
-
-
-def test_to_ir_without_reader_for_unsupported_kind(tmp_path):
-    # HOOK readers arrive with Plan 5 Task 3 — until then this is the
-    # generic "no reader" message format (kind/framework unsupported).
-    hook = AssetInstance(
-        kind=AssetKind.HOOK, name="hooks.json:Stop[0]",
-        container=Container.repo(tmp_path),
-        frameworks=frozenset({Framework.CODEX}),
-        path=tmp_path / ".codex" / "hooks.json", content_hash="h")
-    with pytest.raises(TranslationError, match="no reader for codex/hook"):
-        to_ir(hook)
+        frameworks=frozenset({Framework.KIRO_IDE}),
+        path=tmp_path / ".kiro" / "commands" / "whatever.md", content_hash="h")
+    with pytest.raises(TranslationError, match="no reader for kiro-ide/command"):
+        to_ir(inst)

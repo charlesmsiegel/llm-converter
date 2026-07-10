@@ -31,8 +31,7 @@ def to_ir(instance: AssetInstance, home: Path | None = None):
     reader = _READERS.get(key)
     if reader is None:
         raise TranslationError(
-            f"no reader for {key[0].value}/{key[1].value} (config-embedded "
-            "kinds arrive with Plan 5)")
+            f"no reader for {key[0].value}/{key[1].value}")
     return reader(instance, home)
 
 
@@ -48,10 +47,10 @@ def from_ir(ir, target: Framework, dest_container: Container,
 
 def _ir_kind(ir) -> AssetKind:
     from assetdeck.core.ir import (
-        AgentIR, CommandIR, ContextIR, McpServerIR, SkillIR)
+        AgentIR, CommandIR, ContextIR, HookIR, McpServerIR, SkillIR)
     return {SkillIR: AssetKind.SKILL, ContextIR: AssetKind.CONTEXT,
             CommandIR: AssetKind.COMMAND, AgentIR: AssetKind.AGENT,
-            McpServerIR: AssetKind.MCP_SERVER}[type(ir)]
+            McpServerIR: AssetKind.MCP_SERVER, HookIR: AssetKind.HOOK}[type(ir)]
 
 
 from assetdeck.core.translate import skills as _skills  # noqa: E402,F401  (registration)
@@ -59,3 +58,4 @@ from assetdeck.core.translate import context as _context  # noqa: E402,F401  (re
 from assetdeck.core.translate import commands as _commands  # noqa: E402,F401  (registration)
 from assetdeck.core.translate import agents as _agents  # noqa: E402,F401  (registration)
 from assetdeck.core.translate import mcp as _mcp  # noqa: E402,F401  (registration)
+from assetdeck.core.translate import hooks as _hooks  # noqa: E402,F401  (registration)
