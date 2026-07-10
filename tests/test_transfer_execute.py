@@ -160,3 +160,24 @@ def test_double_fault_returns_result_not_exception(tmp_path, monkeypatch):
     assert not result.ok
     assert "disk full" in result.error
     assert "ROLLBACK INCOMPLETE" in result.error
+
+
+def test_backup_cleanup_failure_never_masks_result(tmp_path, monkeypatch):
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    (dest_repo / ".git").mkdir(parents=True)
+    plan = build_plan(src, Container.repo(dest_repo))
+
+    from assetdeck.core import transfer as transfer_mod
+
+    real_force_remove = transfer_mod._force_remove
+
+    def deny_backup_cleanup(path):
+        if "assetdeck-rollback-" in str(path):
+            raise OSError("temp dir locked")
+        return real_force_remove(path)
+
+    monkeypatch.setattr(transfer_mod, "_force_remove", deny_backup_cleanup)
+    result = execute_plan(plan)   # must not raise
+    assert result.ok
+    assert (dest_repo / ".claude" / "skills" / "my-skill" / "SKILL.md").is_file()

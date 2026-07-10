@@ -163,7 +163,10 @@ def execute_plan(plan: TransferPlan, store: ProvenanceStore | None = None,
             error += " | ROLLBACK INCOMPLETE: " + "; ".join(rollback_errors)
         return ExecutionResult(ok=False, error=error, performed=result.performed)
     finally:
-        _force_remove(backup_root)
+        try:
+            _force_remove(backup_root)
+        except OSError:
+            pass  # leftover temp backup dir is harmless; never mask the real result
 
     if store is not None:
         action0 = plan.actions[0]
