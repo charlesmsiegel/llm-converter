@@ -36,3 +36,10 @@ class Adapter(ABC):
         container, or None if the kind is not file-shaped for this adapter
         (config-embedded) or unsupported in this scope."""
         return None
+
+    def config_path(self, kind: AssetKind, container: Container) -> Path | None:
+        """Where the single config file owning this kind's fragments lives
+        in this container (config-embedded kinds like MCP servers/hooks —
+        one file holds many named entries), or None if this adapter has no
+        such file for the kind."""
+        return None

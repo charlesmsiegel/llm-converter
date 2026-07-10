@@ -116,3 +116,8 @@ class KiroSharedAdapter(Adapter):
         if kind is AssetKind.CONTEXT and name.startswith("steering/"):
             return base / "steering" / name.removeprefix("steering/")
         return None
+
+    def config_path(self, kind: AssetKind, container: Container) -> Path | None:
+        if kind is AssetKind.MCP_SERVER:
+            return self._base_dir(container) / "settings" / "mcp.json"
+        return None

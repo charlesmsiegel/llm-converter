@@ -88,3 +88,10 @@ class AgentIR:
     extras: dict                   # unmapped source fields, keyed by field name
     raw: str
     source_framework: str
+
+
+@dataclass
+class McpServerIR:
+    name: str
+    config: dict                   # raw source fragment (mcpServers[name] / mcp_servers[name])
+    source_framework: str

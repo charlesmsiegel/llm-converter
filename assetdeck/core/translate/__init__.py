@@ -47,12 +47,15 @@ def from_ir(ir, target: Framework, dest_container: Container,
 
 
 def _ir_kind(ir) -> AssetKind:
-    from assetdeck.core.ir import AgentIR, CommandIR, ContextIR, SkillIR
+    from assetdeck.core.ir import (
+        AgentIR, CommandIR, ContextIR, McpServerIR, SkillIR)
     return {SkillIR: AssetKind.SKILL, ContextIR: AssetKind.CONTEXT,
-            CommandIR: AssetKind.COMMAND, AgentIR: AssetKind.AGENT}[type(ir)]
+            CommandIR: AssetKind.COMMAND, AgentIR: AssetKind.AGENT,
+            McpServerIR: AssetKind.MCP_SERVER}[type(ir)]
 
 
 from assetdeck.core.translate import skills as _skills  # noqa: E402,F401  (registration)
 from assetdeck.core.translate import context as _context  # noqa: E402,F401  (registration)
 from assetdeck.core.translate import commands as _commands  # noqa: E402,F401  (registration)
 from assetdeck.core.translate import agents as _agents  # noqa: E402,F401  (registration)
+from assetdeck.core.translate import mcp as _mcp  # noqa: E402,F401  (registration)

@@ -163,3 +163,10 @@ class ClaudeAdapter(Adapter):
             root = base if container.is_global else container.repo_path
             return root / "CLAUDE.md"
         return None
+
+    def config_path(self, kind: AssetKind, container: Container) -> Path | None:
+        if kind is AssetKind.MCP_SERVER:
+            if container.is_global:
+                return self._home / ".claude.json"
+            return container.repo_path / ".mcp.json"
+        return None

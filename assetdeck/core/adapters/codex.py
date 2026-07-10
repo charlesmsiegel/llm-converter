@@ -186,3 +186,9 @@ class CodexAdapter(Adapter):
         if kind is AssetKind.CONTEXT and name in _CONTEXT_NAMES:
             return ctx_root / name
         return None
+
+    def config_path(self, kind: AssetKind, container: Container) -> Path | None:
+        if kind is AssetKind.MCP_SERVER:
+            root = self._home if container.is_global else container.repo_path
+            return root / ".codex" / "config.toml"
+        return None

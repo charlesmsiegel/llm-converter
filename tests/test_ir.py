@@ -26,10 +26,12 @@ def test_to_ir_without_reader_names_plan_5(tmp_path):
 
 
 def test_to_ir_without_reader_for_unsupported_kind(tmp_path):
-    mcp = AssetInstance(
-        kind=AssetKind.MCP_SERVER, name="test-mcp",
+    # HOOK readers arrive with Plan 5 Task 3 — until then this is the
+    # generic "no reader" message format (kind/framework unsupported).
+    hook = AssetInstance(
+        kind=AssetKind.HOOK, name="hooks.json:Stop[0]",
         container=Container.repo(tmp_path),
         frameworks=frozenset({Framework.CODEX}),
-        path=tmp_path / ".agents" / "test-mcp", content_hash="h")
-    with pytest.raises(TranslationError, match="no reader"):
-        to_ir(mcp)
+        path=tmp_path / ".codex" / "hooks.json", content_hash="h")
+    with pytest.raises(TranslationError, match="no reader for codex/hook"):
+        to_ir(hook)
