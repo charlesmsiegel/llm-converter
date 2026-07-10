@@ -59,3 +59,12 @@ def test_hash_dir_orders_by_posix_string_not_platform_path(tmp_path):
         expected.update(content)
         expected.update(b"\0")
     assert hash_dir(d) == expected.hexdigest()
+
+
+def test_hash_json_fragment_handles_toml_dates():
+    import datetime
+
+    frag = {"command": "npx", "created": datetime.date(2024, 1, 1)}
+    assert hash_json_fragment(frag) == hash_json_fragment(dict(frag))
+    assert hash_json_fragment(frag) != hash_json_fragment(
+        {"command": "npx", "created": datetime.date(2024, 1, 2)})

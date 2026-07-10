@@ -29,5 +29,7 @@ def hash_dir(path: Path) -> str:
 
 
 def hash_json_fragment(obj: object) -> str:
-    canonical = json.dumps(obj, sort_keys=True, separators=(",", ":"))
+    # default=str: TOML sources yield date/datetime values JSON can't encode;
+    # str() keeps hashing deterministic instead of crashing the scan.
+    canonical = json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(canonical.encode()).hexdigest()

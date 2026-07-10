@@ -63,3 +63,13 @@ def test_global_embedded(tmp_path):
     got = {(i.kind, i.name) for i in result.instances}
     assert (AssetKind.MCP_SERVER, "tools") in got
     assert (AssetKind.AGENT, "helper") in got
+
+
+def test_toml_date_values_do_not_crash_discovery(tmp_path):
+    codex = tmp_path / ".codex"
+    codex.mkdir()
+    (codex / "config.toml").write_text(
+        '[mcp_servers.dated]\ncommand = "npx"\ncreated = 2024-01-01\n')
+    result = CodexAdapter().discover(Container.repo(tmp_path))
+    (mcp,) = [i for i in result.instances if i.kind is AssetKind.MCP_SERVER]
+    assert mcp.name == "dated"
