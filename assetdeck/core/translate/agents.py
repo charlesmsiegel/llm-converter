@@ -20,7 +20,7 @@ from assetdeck.core.adapters.kiro_ide import KiroIdeAdapter
 from assetdeck.core.frontmatter import FrontmatterError, parse_frontmatter
 from assetdeck.core.ir import AgentIR, TranslationError, WriteSet
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
-from assetdeck.core.translate import register_reader, register_writer
+from assetdeck.core.translate import dest_preimage, register_reader, register_writer
 
 _MD_FRAMEWORKS = (Framework.CLAUDE, Framework.KIRO_IDE)
 _KNOWN_MD_KEYS = ("name", "description", "model", "tools")
@@ -132,6 +132,7 @@ def _write_md(target: Framework):
         frontmatter = yaml.safe_dump(meta, sort_keys=False)
         text = f"---\n{frontmatter}---\n{ir.instructions}"
         ws = WriteSet()
+        ws.preimages[dest] = dest_preimage(dest)
         ws.files[dest] = text.encode("utf-8")
         ws.report.add("mapped", f"{ir.name} -> {target.value} agent")
         _note_dropped(ir, ws)
@@ -152,6 +153,7 @@ def _write_kiro_cli(ir: AgentIR, dest_container: Container,
     if ir.model is not None:
         data["model"] = ir.model
     ws = WriteSet()
+    ws.preimages[dest] = dest_preimage(dest)
     ws.files[dest] = json.dumps(data, indent=2).encode("utf-8")
     ws.report.add("mapped", f"{ir.name} -> {Framework.KIRO_CLI.value} agent")
     _note_dropped(ir, ws)
@@ -172,6 +174,7 @@ def _write_codex(ir: AgentIR, dest_container: Container,
     if ir.model is not None:
         doc["model"] = ir.model
     ws = WriteSet()
+    ws.preimages[dest] = dest_preimage(dest)
     ws.files[dest] = tomlkit.dumps(doc).encode("utf-8")
     ws.report.add("mapped", f"{ir.name} -> {Framework.CODEX.value} agent")
     _note_dropped(ir, ws)
@@ -197,6 +200,7 @@ def _write(target: Framework):
             adapter = _adapter_for(target, home)
             dest = adapter.dest_path(AssetKind.AGENT, ir.name, dest_container)
             ws = WriteSet()
+            ws.preimages[dest] = dest_preimage(dest)
             ws.files[dest] = ir.raw.encode("utf-8")
             ws.report.add("mapped", f"{ir.name} (verbatim, same framework)")
             ws.dest_kind = AssetKind.AGENT

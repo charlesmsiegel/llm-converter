@@ -26,6 +26,10 @@ class PlanAction:
     src_path: Path
     dest_path: Path
     is_dir: bool
+    # Hash of dest_path's content as read at plan-build time; "" is the
+    # expected-absent sentinel. None means "not recorded — skip
+    # verify-before-replace for this action" (e.g. hand-built in tests).
+    preimage: str | None = None
 
 
 @dataclass
@@ -79,9 +83,13 @@ def build_plan(source: AssetInstance, dest_container: Container,
 
     plan = TransferPlan(source=source, dest_container=dest_container, move=move)
     exists = dest.exists()
+    preimage = ""
+    if exists:
+        preimage = hash_dir(dest) if dest.is_dir() else hash_file(dest)
     plan.actions.append(PlanAction(
         op="overwrite" if exists else "create",
-        src_path=source.path, dest_path=dest, is_dir=source.path.is_dir()))
+        src_path=source.path, dest_path=dest, is_dir=source.path.is_dir(),
+        preimage=preimage))
     if exists:
         plan.warnings.append(f"{dest}: destination exists and will be overwritten")
     plan.warnings.extend(dest_container_warnings(dest_container))
@@ -100,6 +108,25 @@ class ExecutionResult:
     ok: bool
     error: str | None = None
     performed: list[str] = field(default_factory=list)
+
+
+_STALE_SUFFIX = "changed on disk since the plan was built — rebuild the plan"
+
+
+def _current_preimage(path: Path) -> str:
+    if not path.exists():
+        return ""
+    return hash_dir(path) if path.is_dir() else hash_file(path)
+
+
+def _verify_preimages(preimages: dict[Path, str]) -> str | None:
+    """Re-hash every dest against its recorded preimage before any write
+    happens. Returns an error message naming the first drifted file, or
+    None when everything still matches (verify-before-replace)."""
+    for dest, expected in preimages.items():
+        if _current_preimage(dest) != expected:
+            return f"{dest}: {_STALE_SUFFIX}"
+    return None
 
 
 def _force_remove(path: Path) -> None:
@@ -126,6 +153,12 @@ def _copy(src: Path, dest: Path) -> None:
 
 def execute_plan(plan: TransferPlan, store: ProvenanceStore | None = None,
                  home: Path | None = None) -> ExecutionResult:
+    preimages = {a.dest_path: a.preimage for a in plan.actions
+                if a.preimage is not None}
+    error = _verify_preimages(preimages)
+    if error is not None:
+        return ExecutionResult(ok=False, error=error)
+
     result = ExecutionResult(ok=True)
     backup_root = Path(tempfile.mkdtemp(prefix="assetdeck-rollback-"))
     backups: list[tuple[Path, Path]] = []   # (original dest, backup copy)
@@ -213,11 +246,20 @@ def _restore_backup(original: Path, backup: Path) -> None:
 def execute_writes(files: dict[Path, bytes], store: ProvenanceStore | None = None,
                    action: str = "translate", source_id: str = "",
                    dest_id: str = "",
-                   warnings: list[str] | None = None) -> ExecutionResult:
+                   warnings: list[str] | None = None,
+                   preimages: dict[Path, str] | None = None) -> ExecutionResult:
     """Write an explicit path->bytes mapping (an IR translation's WriteSet)
     with the same backup/rollback/exception-safety guarantees as
-    execute_plan, but per-file rather than per-copy-action."""
+    execute_plan, but per-file rather than per-copy-action.
+
+    preimages (typically WriteSet.preimages), when given, is fully
+    re-verified against current on-disk content before the first byte is
+    written — verify-before-replace. Any drift refuses the whole write."""
     warnings = warnings or []
+    if preimages:
+        error = _verify_preimages(preimages)
+        if error is not None:
+            return ExecutionResult(ok=False, error=error)
     ordered = sorted(files.items(), key=lambda kv: kv[0].as_posix())
     result = ExecutionResult(ok=True)
     backup_root = Path(tempfile.mkdtemp(prefix="assetdeck-rollback-"))

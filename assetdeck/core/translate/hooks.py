@@ -44,10 +44,11 @@ from pathlib import Path
 from assetdeck.core.adapters.claude import ClaudeAdapter
 from assetdeck.core.adapters.codex import CodexAdapter
 from assetdeck.core.adapters.kiro_ide import KiroIdeAdapter
+from assetdeck.core.hashing import hash_bytes
 from assetdeck.core.ir import HookIR, TranslationError, WriteSet
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 from assetdeck.core.surgery import json_append
-from assetdeck.core.translate import register_reader, register_writer
+from assetdeck.core.translate import dest_preimage, register_reader, register_writer
 
 CANONICAL_EVENTS: frozenset[str] = frozenset({
     "PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "SubagentStop",
@@ -256,6 +257,7 @@ def _write_claude(ir: HookIR, dest_container: Container,
     _note_settings_local_promotion(ir, ws)
     fragment = _matcher_group_fragment(ir, ws, Framework.CLAUDE)
     original = path.read_bytes() if path.exists() else None
+    ws.preimages[path] = hash_bytes(original) if original is not None else ""
     new_bytes, index = json_append(original, ["hooks", ir.event], fragment)
     ws.files[path] = new_bytes
     ws.dest_kind = AssetKind.HOOK
@@ -272,6 +274,7 @@ def _write_codex(ir: HookIR, dest_container: Container,
     _note_agent_spawn_provenance(ir, ws)
     fragment = _matcher_group_fragment(ir, ws, Framework.CODEX)
     original = path.read_bytes() if path.exists() else None
+    ws.preimages[path] = hash_bytes(original) if original is not None else ""
     new_bytes, index = json_append(original, [ir.event], fragment)
     ws.files[path] = new_bytes
     ws.dest_kind = AssetKind.HOOK
@@ -400,6 +403,7 @@ def _write_kiro_ide_legacy(ir: HookIR, adapter: KiroIdeAdapter,
     path = adapter.hooks_dir(dest_container) / f"assetdeck-{slug}.kiro.hook"
     ws.report.add(
         "mapped", f"{ir.event} (verbatim, same framework, legacy .kiro.hook)")
+    ws.preimages[path] = dest_preimage(path)
     ws.files[path] = (json.dumps(dict(ir.fragment), indent=2) + "\n").encode("utf-8")
     ws.dest_kind = AssetKind.HOOK
     stem = path.name[: -len(".kiro.hook")]
@@ -438,6 +442,7 @@ def _write_kiro_ide(ir: HookIR, dest_container: Container,
         label = slug
 
     doc = {"version": "v1", "hooks": entries}
+    ws.preimages[path] = dest_preimage(path)
     ws.files[path] = (json.dumps(doc, indent=2) + "\n").encode("utf-8")
     ws.dest_kind = AssetKind.HOOK
     ws.dest_name = f"{path.name}:{label}"

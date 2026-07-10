@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,7 +42,22 @@ def load_settings(home: Path | None = None) -> Settings:
 
 
 def save_settings(settings: Settings, home: Path | None = None) -> None:
+    """Write via a temp file in the same directory + os.replace, so a crash
+    or failed replace never leaves config.json truncated or half-written —
+    the old file (if any) survives untouched until the swap succeeds."""
     path = settings_path(home)
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {"roots": [str(r) for r in settings.roots], "port": settings.port}
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    text = json.dumps(data, indent=2)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=".config-", suffix=".json.tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise

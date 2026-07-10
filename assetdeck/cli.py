@@ -202,7 +202,7 @@ def _cmd_translate(args) -> int:
         return 0
     store = ProvenanceStore(home=args.home)
     try:
-        result = execute_writes(ws.files, store=None)
+        result = execute_writes(ws.files, store=None, preimages=ws.preimages)
         if not result.ok:
             print(f"error: {result.error}", file=sys.stderr)
             return 1

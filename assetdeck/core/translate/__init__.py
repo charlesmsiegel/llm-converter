@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from assetdeck.core.hashing import hash_dir, hash_file
 from assetdeck.core.ir import TranslationError, WriteSet
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 
@@ -19,6 +20,20 @@ def register_reader(framework: Framework, kind: AssetKind, fn) -> None:
 
 def register_writer(framework: Framework, kind: AssetKind, fn) -> None:
     _WRITERS[(framework, kind)] = fn
+
+
+def dest_preimage(path: Path) -> str:
+    """Hash of a destination path's current on-disk content, for a writer
+    that doesn't already have the bytes in hand (file-shaped writers —
+    agents/commands/context/skills — as opposed to config-surgery writers
+    that read the dest config into memory and should hash.hash_bytes those
+    bytes directly instead of re-reading). "" is the expected-absent
+    sentinel — verify-before-replace (WriteSet.preimages)."""
+    if not path.exists():
+        return ""
+    if path.is_dir():
+        return hash_dir(path)
+    return hash_file(path)
 
 
 def _source_framework(instance: AssetInstance) -> Framework:

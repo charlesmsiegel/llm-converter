@@ -17,7 +17,7 @@ from assetdeck.core.adapters.kiro_cli import KiroCliAdapter
 from assetdeck.core.frontmatter import FrontmatterError, parse_frontmatter
 from assetdeck.core.ir import CommandIR, TranslationError, WriteSet
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
-from assetdeck.core.translate import register_reader, register_writer
+from assetdeck.core.translate import dest_preimage, register_reader, register_writer
 
 _PROMPT_FRAMEWORKS = (Framework.CLAUDE, Framework.KIRO_CLI)
 # $ARGUMENTS, $1, $A, ... — anything shaped like a placeholder ($[A-Z0-9]
@@ -83,6 +83,7 @@ def _write_prompt(target: Framework):
         else:
             text = ir.body
         ws = WriteSet()
+        ws.preimages[dest] = dest_preimage(dest)
         ws.files[dest] = text.encode("utf-8")
         ws.report.add("mapped", f"{ir.name} -> {target.value} command prompt")
         if _PLACEHOLDER_RE.search(ir.body):
@@ -111,6 +112,7 @@ def _write_codex(ir: CommandIR, dest_container: Container,
         {"name": ir.name, "description": description}, sort_keys=False)
     text = f"---\n{frontmatter}---\n{ir.body}"
     ws = WriteSet()
+    ws.preimages[dest] = dest_preimage(dest)
     ws.files[dest] = text.encode("utf-8")
     ws.report.add("kind-change", f"{ir.name}: command wrapped as skill")
     ws.report.add(
@@ -140,6 +142,7 @@ def _write_verbatim(target: Framework, ir: CommandIR, dest_container: Container,
             f"{ir.name}: no {target.value} command destination for this "
             "container")
     ws = WriteSet()
+    ws.preimages[dest] = dest_preimage(dest)
     ws.files[dest] = ir.raw.encode("utf-8")
     ws.report.add("mapped", f"{ir.name} (verbatim, same framework)")
     ws.dest_kind = AssetKind.COMMAND

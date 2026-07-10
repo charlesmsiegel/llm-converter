@@ -43,8 +43,14 @@ class WriteSet:
     actually wrote (e.g. a command wrapped as a codex skill stamps
     SKILL, not COMMAND) so callers can re-discover the written instance
     on disk instead of guessing its identity from source-side knowledge.
+
+    preimages maps every dest path in `files` to a hash of that path's
+    content *as read at plan/build time* — "" is the expected-absent
+    sentinel. execute_writes re-hashes each dest right before writing and
+    refuses the whole write if anything drifted (verify-before-replace).
     """
     files: dict[Path, bytes] = field(default_factory=dict)
+    preimages: dict[Path, str] = field(default_factory=dict)
     report: TranslationReport = field(default_factory=TranslationReport)
     dest_kind: AssetKind | None = None
     dest_name: str | None = None

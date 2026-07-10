@@ -13,7 +13,7 @@ from assetdeck.core.frontmatter import (FrontmatterError, frontmatter_span,
                                          parse_frontmatter)
 from assetdeck.core.ir import SkillIR, TranslationError, WriteSet
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
-from assetdeck.core.translate import register_reader, register_writer
+from assetdeck.core.translate import dest_preimage, register_reader, register_writer
 
 
 def _read(instance: AssetInstance, home: Path | None) -> SkillIR:
@@ -60,7 +60,9 @@ def _write(target: Framework):
         if target in (Framework.KIRO_IDE, Framework.KIRO_CLI):
             files["SKILL.md"] = _enforce_name(files["SKILL.md"], ir.name, ws)
         for rel, content in files.items():
-            ws.files[dest_root / Path(rel)] = content
+            file_dest = dest_root / Path(rel)
+            ws.preimages[file_dest] = dest_preimage(file_dest)
+            ws.files[file_dest] = content
         ws.report.add("mapped", f"skill folder ({len(files)} files)")
         ws.dest_kind = AssetKind.SKILL
         ws.dest_name = ir.name

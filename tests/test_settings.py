@@ -47,3 +47,28 @@ def test_non_int_port_raises(tmp_path):
     p.write_text('{"roots": [], "port": "9000"}')
     with pytest.raises(SettingsError):
         load_settings(home=tmp_path)
+
+
+def test_save_settings_atomic_on_replace_failure(tmp_path, monkeypatch):
+    """save_settings writes to a temp file and os.replace()s it into place;
+    if the replace itself fails, the original file must be left completely
+    intact (never truncated or half-written)."""
+    p = settings_path(home=tmp_path)
+    p.parent.mkdir(parents=True)
+    original_text = '{"roots": ["C:\\\\keep"], "port": 1234}'
+    p.write_text(original_text, encoding="utf-8")
+
+    import os as os_module
+
+    def explode(*a, **kw):
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr(os_module, "replace", explode)
+    with pytest.raises(OSError):
+        save_settings(Settings(roots=[tmp_path / "new"], port=9999), home=tmp_path)
+    monkeypatch.undo()
+
+    assert p.read_text(encoding="utf-8") == original_text
+    # no leftover temp files
+    leftovers = [f for f in p.parent.iterdir() if f.name != p.name]
+    assert leftovers == []

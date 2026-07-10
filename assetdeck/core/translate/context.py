@@ -16,7 +16,7 @@ from assetdeck.core.adapters.kiro_shared import KiroSharedAdapter
 from assetdeck.core.frontmatter import FrontmatterError, parse_frontmatter
 from assetdeck.core.ir import ContextIR, TranslationError, WriteSet
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
-from assetdeck.core.translate import register_reader, register_writer
+from assetdeck.core.translate import dest_preimage, register_reader, register_writer
 
 _STEERING_PREFIX = "steering/"
 _KIRO_FRAMEWORKS = (Framework.KIRO_IDE, Framework.KIRO_CLI)
@@ -108,6 +108,7 @@ def _write_claude(ir: ContextIR, dest_container: Container,
     adapter = ClaudeAdapter(home=home)
     dest = adapter.dest_path(AssetKind.CONTEXT, "CLAUDE.md", dest_container)
     ws = WriteSet()
+    ws.preimages[dest] = dest_preimage(dest)
     ws.files[dest] = ir.body.encode("utf-8")
     if _is_lossy_inclusion(ir.inclusion):
         ws.report.add(
@@ -126,6 +127,7 @@ def _write_codex(ir: ContextIR, dest_container: Container,
     adapter = CodexAdapter(home=home)
     dest = adapter.dest_path(AssetKind.CONTEXT, "AGENTS.md", dest_container)
     ws = WriteSet()
+    ws.preimages[dest] = dest_preimage(dest)
     ws.files[dest] = ir.body.encode("utf-8")
     if _is_lossy_inclusion(ir.inclusion):
         ws.report.add(
@@ -153,6 +155,7 @@ def _write_kiro(ir: ContextIR, dest_container: Container,
     frontmatter = yaml.safe_dump(inclusion, sort_keys=False)
     text = f"---\n{frontmatter}---\n{ir.body}"
     ws = WriteSet()
+    ws.preimages[dest] = dest_preimage(dest)
     ws.files[dest] = text.encode("utf-8")
     ws.dest_kind = AssetKind.CONTEXT
     ws.dest_name = mapped
@@ -188,6 +191,7 @@ def _write(target: Framework):
             adapter = _adapter_for(target, home)
             dest = adapter.dest_path(AssetKind.CONTEXT, mapped, dest_container)
             ws = WriteSet()
+            ws.preimages[dest] = dest_preimage(dest)
             ws.files[dest] = ir.raw.encode("utf-8")
             ws.report.add("mapped", f"{ir.name} (verbatim, same framework)")
             ws.dest_kind = AssetKind.CONTEXT

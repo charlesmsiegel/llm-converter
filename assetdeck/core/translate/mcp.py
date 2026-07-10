@@ -16,6 +16,7 @@ from pathlib import Path
 from assetdeck.core.adapters.claude import ClaudeAdapter
 from assetdeck.core.adapters.codex import CodexAdapter
 from assetdeck.core.adapters.kiro_shared import KiroSharedAdapter
+from assetdeck.core.hashing import hash_bytes
 from assetdeck.core.ir import McpServerIR, TranslationError, WriteSet
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 from assetdeck.core.surgery import json_upsert, toml_upsert
@@ -168,6 +169,7 @@ def _write(target: Framework):
                 target is Framework.CODEX, ws, ir.name)
             ws.report.add("mapped", f"{ir.name} -> {target.value} mcp server")
         original = path.read_bytes() if path.exists() else None
+        ws.preimages[path] = hash_bytes(original) if original is not None else ""
         if _server_exists(original, target, ir.name):
             ws.report.add(
                 "transformed", f"replaces existing server '{ir.name}'")

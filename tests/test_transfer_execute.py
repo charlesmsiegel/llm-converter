@@ -183,6 +183,50 @@ def test_provenance_failure_does_not_fail_transfer(tmp_path, monkeypatch):
     store.close()
 
 
+def test_overwrite_refuses_on_drifted_dest_dir(tmp_path):
+    """execute_plan verifies the overwrite action's preimage before writing
+    anything -- a dest dir mutated after build_plan ran must refuse the
+    whole plan, leaving the drifted content on disk untouched."""
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    old = dest_repo / ".claude" / "skills" / "my-skill"
+    old.mkdir(parents=True)
+    (old / "SKILL.md").write_text("old content\n")
+    plan = build_plan(src, Container.repo(dest_repo))
+
+    (old / "SKILL.md").write_text("mutated after the plan was built\n")
+
+    result = execute_plan(plan)
+
+    assert not result.ok
+    assert "changed on disk since the plan was built — rebuild the plan" in result.error
+    assert (old / "SKILL.md").read_text() == "mutated after the plan was built\n"
+    assert result.performed == []  # nothing written at all
+
+
+def test_create_refuses_when_expected_absent_dest_appeared(tmp_path):
+    """build_plan recorded op='create' because dest didn't exist yet; if
+    something else creates it before execute_plan runs, that's still a
+    verify-before-replace mismatch (expected-absent-now-exists)."""
+    src = skill_instance(tmp_path / "a")
+    dest_repo = tmp_path / "b"
+    (dest_repo / ".git").mkdir(parents=True)
+    plan = build_plan(src, Container.repo(dest_repo))
+    assert plan.actions[0].op == "create"
+    assert plan.actions[0].preimage == ""
+
+    surprise = dest_repo / ".claude" / "skills" / "my-skill"
+    surprise.mkdir(parents=True)
+    (surprise / "SKILL.md").write_text("appeared from elsewhere\n")
+
+    result = execute_plan(plan)
+
+    assert not result.ok
+    assert "changed on disk since the plan was built — rebuild the plan" in result.error
+    assert (surprise / "SKILL.md").read_text() == "appeared from elsewhere\n"
+    assert result.performed == []
+
+
 def test_backup_cleanup_failure_never_masks_result(tmp_path, monkeypatch):
     src = skill_instance(tmp_path / "a")
     dest_repo = tmp_path / "b"
