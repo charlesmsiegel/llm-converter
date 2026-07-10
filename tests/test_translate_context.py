@@ -77,9 +77,9 @@ def test_override_to_kiro_tags_lossy10(tmp_path):
 
 
 def test_kiro_cli_target_hits_identity_path(tmp_path):
-    text = "---\ninclusion: manual\n---\nManual.\n"
+    text = "---\n# hand-written comment survives only on the verbatim path\ninclusion: manual\n---\nManual.\n"
     inst = ctx_instance(tmp_path, ".kiro/steering/manual.md", text,
                         (Framework.KIRO_IDE, Framework.KIRO_CLI), "steering/manual.md")
     ws = from_ir(to_ir(inst), Framework.KIRO_CLI, Container.repo(tmp_path / "dst"))
     dest = (tmp_path / "dst").resolve() / ".kiro" / "steering" / "manual.md"
-    assert ws.files[dest].decode() == text
+    assert ws.files[dest].decode() == text  # byte-identical incl. the comment
