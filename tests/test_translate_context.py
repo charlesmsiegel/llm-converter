@@ -58,3 +58,28 @@ def test_same_framework_round_trip_verbatim(tmp_path):
     ws = from_ir(to_ir(inst), Framework.KIRO_IDE, Container.repo(tmp_path / "dst"))
     dest = (tmp_path / "dst").resolve() / ".kiro" / "steering" / "manual.md"
     assert ws.files[dest].decode() == text
+
+
+def test_codex_override_round_trip_verbatim(tmp_path):
+    text = "# override rules\n"
+    inst = ctx_instance(tmp_path, "AGENTS.override.md", text,
+                        (Framework.CODEX,), "AGENTS.override.md")
+    ws = from_ir(to_ir(inst), Framework.CODEX, Container.repo(tmp_path / "dst"))
+    dest = (tmp_path / "dst").resolve() / "AGENTS.override.md"
+    assert ws.files[dest].decode() == text
+
+
+def test_override_to_kiro_tags_lossy10(tmp_path):
+    inst = ctx_instance(tmp_path, "AGENTS.override.md", "override\n",
+                        (Framework.CODEX,), "AGENTS.override.md")
+    ws = from_ir(to_ir(inst), Framework.KIRO_IDE, Container.repo(tmp_path / "dst"))
+    assert any(n.issue == "LOSSY-10" for n in ws.report.notes)
+
+
+def test_kiro_cli_target_hits_identity_path(tmp_path):
+    text = "---\ninclusion: manual\n---\nManual.\n"
+    inst = ctx_instance(tmp_path, ".kiro/steering/manual.md", text,
+                        (Framework.KIRO_IDE, Framework.KIRO_CLI), "steering/manual.md")
+    ws = from_ir(to_ir(inst), Framework.KIRO_CLI, Container.repo(tmp_path / "dst"))
+    dest = (tmp_path / "dst").resolve() / ".kiro" / "steering" / "manual.md"
+    assert ws.files[dest].decode() == text

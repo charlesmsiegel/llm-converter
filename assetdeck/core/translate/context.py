@@ -75,6 +75,14 @@ def _mapped_name(target: Framework, name: str) -> str:
     if target is Framework.CLAUDE:
         return "CLAUDE.md"
     if target is Framework.CODEX:
+        # Codex natively supports both AGENTS.md and AGENTS.override.md as
+        # distinct filenames (CodexAdapter.dest_path resolves both); pass
+        # either through unchanged so codex->codex override translation
+        # hits the same-framework verbatim identity path instead of
+        # colliding into AGENTS.md. Any other source name still collapses
+        # to AGENTS.md.
+        if name in ("AGENTS.md", "AGENTS.override.md"):
+            return name
         return "AGENTS.md"
     return _kiro_mapped_name(name)
 
@@ -124,11 +132,6 @@ def _write_codex(ir: ContextIR, dest_container: Container,
             "AGENTS.md", issue="LOSSY-1")
     else:
         ws.report.add("mapped", f"{ir.name} -> AGENTS.md (body only)")
-    if ir.name == "AGENTS.override.md":
-        ws.report.add(
-            "dropped",
-            "AGENTS.override.md override precedence collapsed into "
-            "AGENTS.md — no longer distinct", issue="LOSSY-10")
     if ir.name.startswith(_STEERING_PREFIX):
         ws.report.add(
             "transformed",
@@ -149,7 +152,18 @@ def _write_kiro(ir: ContextIR, dest_container: Container,
     ws.files[dest] = text.encode("utf-8")
     if not ir.name.startswith(_STEERING_PREFIX):
         ws.report.add("transformed", "wrapped as always-on steering file")
+        if ir.name == "AGENTS.override.md":
+            ws.report.add(
+                "dropped",
+                "AGENTS.override.md override precedence collapsed into "
+                "always-on steering file — no longer distinct",
+                issue="LOSSY-10")
     else:
+        # Unreachable via current dispatch: _write(target) only falls
+        # through to _write_kiro when the same-framework verbatim identity
+        # path was not taken, and same-name kiro->kiro instances always
+        # take that path (mapped == ir.name). Cross-container kiro->kiro
+        # with a DIFFERENT name may reach it later.
         ws.report.add("mapped", f"{ir.name} -> {mapped}")
     return ws
 
