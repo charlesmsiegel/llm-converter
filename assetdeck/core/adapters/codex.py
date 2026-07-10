@@ -5,10 +5,12 @@ v1 carry-forwards (spec plan 2 constraints): repo-root .agents/skills only
 (no parent-dir walk); no CODEX_HOME override; [hooks]-in-config.toml unread."""
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 from assetdeck.core.adapters.base import Adapter, DiscoveryResult
-from assetdeck.core.hashing import hash_dir, hash_file
+from assetdeck.core.adapters.kiro_shared import read_json_object
+from assetdeck.core.hashing import hash_dir, hash_file, hash_json_fragment
 from assetdeck.core.model import AssetInstance, AssetKind, Container, Framework
 
 _FRAMEWORKS = frozenset({Framework.CODEX})
@@ -41,11 +43,17 @@ class CodexAdapter(Adapter):
                 self._home / ".codex" / "prompts", AssetKind.COMMAND,
                 container, result)
             self._discover_context(self._home / ".codex", container, result)
+            self._discover_mcp(self._home / ".codex" / "config.toml", container, result)
+            self._discover_toml_agents(self._home / ".codex" / "agents", container, result)
+            self._discover_hooks(self._home / ".codex" / "hooks.json", container, result)
         else:
             self._discover_skill_dir(
                 container.repo_path / ".agents" / "skills", container, result,
                 seen=set())
             self._discover_context(container.repo_path, container, result)
+            self._discover_mcp(container.repo_path / ".codex" / "config.toml", container, result)
+            self._discover_toml_agents(container.repo_path / ".codex" / "agents", container, result)
+            self._discover_hooks(container.repo_path / ".codex" / "hooks.json", container, result)
         return result
 
     def _discover_skill_dir(self, skills_dir: Path, container: Container,
@@ -105,3 +113,54 @@ class CodexAdapter(Adapter):
                         hash_file(path)))
             except OSError as e:
                 result.notices.append(f"{path}: unreadable ({e}) — skipped")
+
+    def _read_toml(self, path: Path, result: DiscoveryResult) -> dict | None:
+        if not path.is_file():
+            return None
+        try:
+            return tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
+            result.notices.append(f"{path}: unreadable ({e}) — skipped")
+            return None
+
+    def _discover_mcp(self, config_path: Path, container: Container,
+                      result: DiscoveryResult) -> None:
+        data = self._read_toml(config_path, result)
+        if data is None:
+            return
+        servers = data.get("mcp_servers")
+        if not isinstance(servers, dict):
+            return
+        for server_id, cfg in sorted(servers.items()):
+            result.instances.append(self._instance(
+                AssetKind.MCP_SERVER, server_id, container, config_path,
+                hash_json_fragment(cfg)))
+
+    def _discover_toml_agents(self, agents_dir: Path, container: Container,
+                              result: DiscoveryResult) -> None:
+        if not agents_dir.is_dir():
+            return
+        try:
+            files = sorted(agents_dir.glob("*.toml"), key=lambda p: p.name)
+        except OSError as e:
+            result.notices.append(f"{agents_dir}: unreadable ({e}) — skipped")
+            return
+        for f in files:
+            data = self._read_toml(f, result)
+            if data is None:
+                continue
+            result.instances.append(self._instance(
+                AssetKind.AGENT, f.stem, container, f, hash_json_fragment(data)))
+
+    def _discover_hooks(self, hooks_path: Path, container: Container,
+                        result: DiscoveryResult) -> None:
+        data = read_json_object(hooks_path, result)
+        if data is None:
+            return
+        for event, entries in sorted(data.items()):
+            if not isinstance(entries, list):
+                continue
+            for i, entry in enumerate(entries):
+                result.instances.append(self._instance(
+                    AssetKind.HOOK, f"{hooks_path.name}:{event}[{i}]", container,
+                    hooks_path, hash_json_fragment(entry)))
