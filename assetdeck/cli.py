@@ -5,9 +5,12 @@ import argparse
 import sys
 from pathlib import Path
 
-from assetdeck.core.model import AssetKind
+from assetdeck.core.model import AssetKind, Container, Framework
 from assetdeck.core.scanner import scan
 from assetdeck.core.settings import Settings, SettingsError, load_settings, save_settings
+from assetdeck.core.transfer import build_plan, execute_plan, TransferError
+from assetdeck.core.provenance import ProvenanceStore
+from assetdeck.core.status import compute_status, reconcile, Badge
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,14 +25,142 @@ def main(argv: list[str] | None = None) -> int:
     ls_p = sub.add_parser("ls", help="scan and list every asset")
     ls_p.add_argument("--kind", choices=[k.value for k in AssetKind], default=None)
 
+    kinds = [k.value for k in AssetKind]
+    cp_p = sub.add_parser("cp", help="copy or move a file-shaped asset")
+    cp_p.add_argument("kind", choices=kinds)
+    cp_p.add_argument("name")
+    cp_p.add_argument("--from", required=True, dest="src")
+    cp_p.add_argument("--to", required=True)
+    cp_p.add_argument("--framework", default=None)
+    cp_p.add_argument("--move", action="store_true")
+    cp_p.add_argument("--yes", action="store_true")
+
+    status_p = sub.add_parser("status", help="drift and provenance overview")
+    status_p.add_argument("--kind", choices=kinds, default=None)
+
+    adopt_p = sub.add_parser("adopt", help="track an existing copy as deployed")
+    adopt_p.add_argument("kind", choices=kinds)
+    adopt_p.add_argument("name")
+    adopt_p.add_argument("--at", required=True)
+    adopt_p.add_argument("--framework", default=None)
+
     args = parser.parse_args(argv)
     try:
         if args.command == "roots":
             return _cmd_roots(args)
-        return _cmd_ls(args)
+        elif args.command == "ls":
+            return _cmd_ls(args)
+        elif args.command == "cp":
+            return _cmd_cp(args)
+        elif args.command == "status":
+            return _cmd_status(args)
+        elif args.command == "adopt":
+            return _cmd_adopt(args)
     except SettingsError as e:
         print(f"error: bad assetdeck config — {e}", file=sys.stderr)
         return 1
+
+
+def _container(value: str, home: Path | None) -> Container:
+    if value == "global":
+        return Container.global_scope()
+    return Container.repo(Path(value))
+
+
+def _find_instance(args, kind, name, container):
+    settings = load_settings(home=args.home)
+    result = scan(settings.roots, home=args.home)
+    matches = [i for i in result.instances
+               if i.kind.value == kind and i.name == name
+               and i.container == container]
+    if args.framework:
+        matches = [i for i in matches
+                   if Framework(args.framework) in i.frameworks]
+    return matches
+
+
+def _cmd_cp(args) -> int:
+    src_container = _container(args.src, args.home)
+    matches = _find_instance(args, args.kind, args.name, src_container)
+    if len(matches) != 1:
+        if not matches:
+            print(f"error: no matching asset {args.kind} '{args.name}' at "
+                  f"{args.src}", file=sys.stderr)
+        else:
+            print("error: ambiguous — pass --framework. candidates:",
+                  file=sys.stderr)
+            for m in matches:
+                print(f"  {'+'.join(sorted(f.value for f in m.frameworks))}",
+                      file=sys.stderr)
+        return 2
+    try:
+        plan = build_plan(matches[0], _container(args.to, args.home),
+                          move=args.move, home=args.home)
+    except TransferError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    for action in plan.actions:
+        print(f"{action.op}: {action.dest_path}")
+    for w in plan.warnings:
+        print(f"warning: {w}")
+    if not args.yes:
+        print("dry run — pass --yes to execute")
+        return 0
+    store = ProvenanceStore(home=args.home)
+    try:
+        result = execute_plan(plan, store=store, home=args.home)
+    finally:
+        store.close()
+    if not result.ok:
+        print(f"error: {result.error}", file=sys.stderr)
+        return 1
+    print("done")
+    return 0
+
+
+def _cmd_status(args) -> int:
+    settings = load_settings(home=args.home)
+    result = scan(settings.roots, home=args.home)
+    store = ProvenanceStore(home=args.home)
+    try:
+        reconcile(result, store)
+        for group in compute_status(result, store):
+            if args.kind and group.kind.value != args.kind:
+                continue
+            interesting = (len(group.statuses) > 1 or
+                           any(s.badge is not Badge.UNTRACKED
+                               for s in group.statuses))
+            if not interesting:
+                continue
+            sync = "in-sync" if group.in_sync else "DRIFT"
+            print(f"{group.kind.value}\t{group.name}\t{sync}")
+            for s in group.statuses:
+                print(f"  {s.instance.container.label}\t{s.badge.value}"
+                      f"\t{s.instance.content_hash[:8]}")
+    finally:
+        store.close()
+    return 0
+
+
+def _cmd_adopt(args) -> int:
+    container = _container(args.at, args.home)
+    matches = _find_instance(args, args.kind, args.name, container)
+    if len(matches) != 1:
+        print(f"error: no matching asset {args.kind} '{args.name}' at {args.at}"
+              if not matches else "error: ambiguous — pass --framework",
+              file=sys.stderr)
+        return 2
+    store = ProvenanceStore(home=args.home)
+    try:
+        from assetdeck.core.provenance import instance_identity
+        store.record_deployment(instance_identity(matches[0]),
+                                matches[0].content_hash)
+        store.record_operation("adopt", "manual", instance_identity(matches[0]),
+                               matches[0].content_hash, [])
+    finally:
+        store.close()
+    print("adopted")
+    return 0
 
 
 def _cmd_roots(args: argparse.Namespace) -> int:
